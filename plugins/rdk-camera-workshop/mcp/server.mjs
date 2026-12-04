@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-import { isEntrypoint } from './entrypoint.mjs';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
 import { plan, guideMarkdown, tuningHandoffMarkdown } from './course.mjs';
 import { guideCourse, guideSchema } from './guide.mjs';
 import { labels, steps, stepEntries } from './steps.mjs';
-import { workbenchSession } from './workbench-session.mjs';
+import { recomputeCalibrationDemo } from './upstream-calibration.mjs';
+import { calibrationActionSchema, calibrationStatusSchema, validateCalibrationAction, validateCalibrationStatus } from './calibration-chat.mjs';
+import { ISP_EXAMPLE_PRESETS, ISP_EXAMPLE_SCENES, ispExample } from './isp-example.mjs';
+import { publishImage, studioMediaDir, workbenchBuild, workbenchSession } from './workbench-session.mjs';
 
 const plugin=JSON.parse(readFileSync(new URL('../plugin.json',import.meta.url),'utf8'));
 const emptySchema={type:'object',properties:{},additionalProperties:false};
@@ -16,20 +20,78 @@ const tools=[
   { name:'vision_course_stage',description:'查看当前阶段的操作和所需回执。',inputSchema:{type:'object',properties:{stageId:{type:'string',enum:stageIds}},required:['stageId'],additionalProperties:false},annotations:readOnly },
   { name:'vision_course_next',description:'按时钟、已有回执和 RoboGO Run 引导下一步，记录 A/B/C 完成路径。只读规划。',inputSchema:guideSchema,annotations:readOnly },
   { name:'vision_course_view',description:'启动本机可视化工作台并返回访问地址。Studio 面板需要单独打开。传入保存的 resume 可继续之前的进度。',inputSchema:guideSchema,annotations:readOnly },
-  { name:'vision_course_sync',description:'同步当前 Studio 工作台。空参数读取最新进度；有 patch 时把本轮真实工具回执转交给学员界面。本工具只更新工位记录。',inputSchema:{type:'object',properties:{patch:guideSchema,clearBlockers:{type:'array',items:{type:'string'}}},additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false} },
+  { name:'vision_course_sync',description:'同步当前 Studio 工作台。空参数读取最新进度；有 patch 时把本轮真实工具回执转交给学员界面。本工具只更新实验记录。',inputSchema:{type:'object',properties:{patch:guideSchema,clearBlockers:{type:'array',items:{type:'string'}}},additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false} },
   { name:'vision_course_camera',description:'在当前已关联的相机实验里拍照、采集 RAW/ISP/渲染三图或重试渲染。用于「帮我拍张照」「采集基线图」。拍摄异步执行，调用回执仅表示开始。照片、三图和原件下载在返回的工作台，可通过只读 vision_course_camera_status 查询验收状态。',inputSchema:{type:'object',properties:{action:{type:'string',enum:['photo','baseline','retake','render']},scene:{type:'string',minLength:1,maxLength:100}},required:['action'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false} },
-  { name:'vision_course_camera_status',description:'查看刚才在课堂工位采集的照片或 RAW、ISP、重渲染三张基线。返回逐项进度、产物回执及并排展示的本机工作台地址，无需板端命令。',inputSchema:emptySchema,annotations:readOnly },
-  { name:'vision_course_preflight',description:'检查工位相机服务、X5 板端连接、已开启相机流的实时帧。run:true 发起检查，空参数读取本轮状态。仅查询相机，不调参、不启动采流、不重启或烧录。',inputSchema:{type:'object',properties:{run:{type:'boolean'}},additionalProperties:false},annotations:readOnly },
-  { name:'vision_course_isp',description:'课堂 Gamma 和单项 ISP。save 保存期初；gamma 执行两轮 Gamma；decision 记录 Gamma 取舍。learner_options 读取本工位可写项；learner_apply 仅接受一个 field、回读 expected 和候选 value；learner_decision 按 trial 记录取舍。revert 恢复原值；restore 恢复并停流。异步受理后查询 vision_course_isp_status。',inputSchema:{type:'object',properties:{action:{type:'string',enum:['save','gamma','decision','reload','revert','restore','learner_options','learner_apply','learner_decision']},goal:{type:'string',minLength:1,maxLength:180},round:{type:'integer',enum:[1,2]},choice:{type:'string',enum:['keep','restore']},reason:{type:'string',minLength:1,maxLength:180},field:{type:'string',pattern:'^[a-zA-Z]{1,40}$'},expected:{type:'number'},value:{type:'number'},trial:{type:'integer',minimum:1}},required:['action'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false} },
-  { name:'vision_course_isp_status',description:'查询工位原始快照、单项实操、恢复、独立回读与停流进度，返回回执 ID、哈希和工位页面链接。',inputSchema:emptySchema,annotations:readOnly },
+  { name:'vision_course_camera_status',description:'查询当前实验的相机实验关联、最近一次预检、已归档照片和三图进度。用户要在 Studio 聊天看本轮照片时，传入拍照回执中的 photoRequestId。photoPreview 为 ready 时 Studio 直接展示已归档照片，pending 时可稍后查询，capture_failed 时检查 capture.errors.photo。空参数只查状态。实验关联以 cameraBinding 为准，baselineRequested 为 false 时尚无三图采集记录。此工具不会重新探测或采集。',inputSchema:{type:'object',properties:{photoRequestId:{type:'string',pattern:'^[a-f0-9-]{36}$'}},additionalProperties:false},annotations:readOnly },
+  { name:'vision_course_preflight',description:'检查相机服务、X5 板端连接、已开启相机流的实时帧。run:true 发起检查，空参数读取本轮状态。仅查询相机，不调参、不启动采流、不重启或烧录。',inputSchema:{type:'object',properties:{run:{type:'boolean'}},additionalProperties:false},annotations:readOnly },
+  { name:'vision_course_calibration_recompute',description:'用本机配置的 isp-calibration-tool Git 仓库，从固定提交重新运行合成 RAW 离线标定示例并返回实算指标和参数表哈希。只运行合成数据。若工具报告源码未配置，使用 vision_course_calibration_demo 查看课堂参考结果。',inputSchema:emptySchema,annotations:readOnly },
+  { name:'vision_course_calibration_demo',description:'查看课堂离线标定示例。返回 GitHub isp-calibration-tool 固定提交对合成 RAW 的实际计算结果、参数文件哈希和预览图。用于「看看亮度和色彩是怎么标定出来的」或「看李乔龙的标定工具课堂示例」。',inputSchema:emptySchema,annotations:readOnly },
+  { name:'vision_course_calibration_status',description:'读取当前课堂工作台所关联实验的离线标定引擎（ISPStudio / ispcal-lsc / NumPy）、已归档 RAW、色卡测量资产和任务。空参数读总览；查指定任务传 experimentId 和 taskId，选 task（进度）、result（参数摘要 + Studio 聊天气泡直接渲染 BLC/LSC/CCM/AWB 图表）或 apply_plan（只读 SDK 应用条件与上板工具提示）。',inputSchema:calibrationStatusSchema,annotations:readOnly },
+  { name:'vision_course_calibration',description:'仅在学员明确要求时操作当前本组离线标定任务：create_dark（至少3张遮光暗场 RAW 算 BLC，需 darkConfirmed:true）、create_lsc（至少3张平场 RAW + 照度计读数 + 黑电平 + 网格，支持 ispcal-lsc/ispstudio/numpy）、create_awb（至少2组不同光源灰卡 RAW + ROI + 黑电平）、create_ccm（引用已归档色卡测量 assetId）、run（运行离线计算）。不直接写板卡；上板应用需在核对 apply_plan 后用相机插件 vision_calibration_apply。',inputSchema:calibrationActionSchema,annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false} },
+  { name:'vision_course_isp_example',description:'只读自然语言 10 参数线性域图片 ISP 调试（纯 JS 零 Python 依赖）。支持 7 场景（lowlight/backlight/warm_wb/hazy/macro_detail/colorchecker/chart）、任意本地图或 10/12-bit Bayer RAW（imagePath）、右侧工作台已传图（useWorkbenchImage）或最新聊天图片附件（useLatestAttachment）。支持 2-Pass 自动诊断求解（action:"auto" / preset:"auto" 或仅传 goal）、10 项参数（exposureEv/shadows/highlights/gamma/brightness/contrast/saturation/wbShift/denoise/sharpness）、多轮增量微调（inheritCurrent/delta）、撤销（action:"undo"）、查询当前工作台参数（action:"inspect"）与成图导出（outputPath）；返回真彩前后对照图、量化指标与诊断，并与右侧工作台双向实时同步。仅传 scene/gamma 时保持原版精确 Gamma 曲线。不连相机。',inputSchema:{type:'object',properties:{action:{type:'string',enum:['tune','auto','undo','inspect']},mode:{type:'string',enum:['auto','lab','gamma']},scene:{type:'string',enum:ISP_EXAMPLE_SCENES},imagePath:{type:'string',minLength:1,maxLength:512},useWorkbenchImage:{type:'boolean'},useLatestAttachment:{type:'boolean'},preset:{type:'string',enum:ISP_EXAMPLE_PRESETS},inheritCurrent:{type:'boolean'},delta:{type:'object',properties:{exposureEv:{type:'number'},shadows:{type:'number'},highlights:{type:'number'},gamma:{type:'number'},brightness:{type:'number'},contrast:{type:'number'},saturation:{type:'number'},wbShift:{type:'number'},denoise:{type:'number'},sharpness:{type:'number'}},additionalProperties:false},exposureEv:{type:'number',minimum:-2,maximum:2},shadows:{type:'number',minimum:-100,maximum:100},highlights:{type:'number',minimum:-100,maximum:100},gamma:{type:'number',minimum:0.55,maximum:1.45},brightness:{type:'number',minimum:-60,maximum:60},contrast:{type:'number',minimum:0.5,maximum:1.8},saturation:{type:'number',minimum:0,maximum:2},wbShift:{type:'number',minimum:-50,maximum:50},denoise:{type:'number',minimum:0,maximum:1},sharpness:{type:'number',minimum:0,maximum:2},rawWidth:{type:'integer',minimum:4,maximum:8192},rawHeight:{type:'integer',minimum:4,maximum:8192},bayerPattern:{type:'string',enum:['RGGB','BGGR','GRBG','GBRG']},bitDepth:{type:'integer',enum:[8,10,12,16]},blackLevel:{type:'number',minimum:0,maximum:4095},goal:{type:'string',minLength:1,maxLength:240},outputPath:{type:'string',minLength:1,maxLength:512}},additionalProperties:false},annotations:readOnly },
+  { name:'vision_course_isp',description:'真实 X5 相机硬件 ISP 调试。save 保存期初快照（任何调参前必须先保存）；auto_plan 只读采帧分析并给出硬件量化后的多参数建议（不写板）；multi_apply 安全联调多项硬件参数（values 支持 exposureUs/gain/redGain/blueGain/brightness/contrast/saturation/hue，自动按需切手动 AE/AWB、硬件步进量化、独立回读并拍调前/调后实拍计算客观指标，支持连续多轮迭代）；gamma_prepare/gamma_apply/gamma_discard/gamma/decision 用于两轮 Gamma；learner_options/learner_apply/learner_decision 用于课堂单项练习；revert 恢复原值；restore 恢复并停流。异步受理后查询 vision_course_isp_status（传 trial 可在聊天直接展示真机调前/调后对照图）。',inputSchema:{type:'object',properties:{action:{type:'string',enum:['save','gamma','gamma_prepare','gamma_apply','gamma_discard','decision','reload','revert','restore','learner_options','learner_apply','learner_decision','auto_plan','multi_apply']},goal:{type:'string',minLength:1,maxLength:180},round:{type:'integer',enum:[1,2]},choice:{type:'string',enum:['keep','restore']},reason:{type:'string',minLength:1,maxLength:180},field:{type:'string',pattern:'^[a-zA-Z]{1,40}$'},expected:{type:'number'},value:{type:'number'},values:{type:'object',properties:{exposureUs:{type:'number'},gain:{type:'number'},redGain:{type:'number'},blueGain:{type:'number'},brightness:{type:'number'},contrast:{type:'number'},saturation:{type:'number'},hue:{type:'number'}},additionalProperties:false},trial:{type:'integer',minimum:1},candidateId:{type:'string',pattern:'^[a-f0-9-]{36}$'}},required:['action'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false} },
+  { name:'vision_course_isp_status',description:'查询实验原始快照、单项实操、恢复、独立回读与停流进度。要在聊天显示调前调后实拍，按回执传一个 Gamma round 或单项 trial。ispPreview 为 ready 时已交付对照图。空参数只查状态。',inputSchema:{type:'object',properties:{round:{type:'integer',enum:[1,2]},trial:{type:'integer',minimum:1}},additionalProperties:false},annotations:readOnly },
+  { name:'vision_course_detection_status',description:'在 Studio 聊天展示当前实验选定模型最近一张已校验的板端检测归档帧、类别和置信度。只读，不启动检测。持续预览使用返回的工作台地址。',inputSchema:emptySchema,annotations:readOnly },
 ];
 
 const content=data=>({content:[{type:'text',text:JSON.stringify(data)}],isError:false});
 const reply=(req,body)=>({jsonrpc:'2.0',id:req.id,...body});
 const rpcError=(req,code,message)=>reply(req,{error:{code,message}});
-const invalid=(req,error)=>reply(req,{result:{content:[{type:'text',text:JSON.stringify({error:error.message})}],isError:true}});
+const ERROR_HINTS={
+  open_workbench_first:'本机课堂工作台尚未打开。先调用 vision_course_view 启动工作台并交给 studio_open_url，再同步记录。',
+  camera_unconfigured:'尚未配置相机服务连接（~/.config/rdk-camera-workshop/connection.json）。请先在相机插件完成连接设置与自检，再重试。',
+  camera_credential_missing:'相机连接配置存在，但凭据文件缺失。请先在相机插件重新登录或写入凭据，再重试。',
+  camera_configuration_invalid:'相机连接配置文件或权限无效（需绝对路径、0600 权限、合法 MCP 地址与凭据）。请运行相机插件自检修复。',
+  camera_auth_required:'相机服务认证失败（401/403）。请检查 Studio SSO 登录态或管理员令牌，重新登录后重试。',
+  camera_binding_required:'当前课堂工作台尚未绑定本组相机实验。请打开工作台「相机与预检」关联实验，或通过 vision_course_sync 写入 camera.experimentId。',
+  camera_binding_invalid:'传入的 experimentId 与工作台当前绑定的相机实验不一致，或当前实验已切换。请先调用 vision_course_camera_status 确认最新绑定。',
+  camera_isp_stream_required:'相机当前未处于实时采流状态（或 pipeline_validate 未通过）。请先在相机插件启动预览/采流，再执行 ISP 读取或调试。',
+  camera_isp_snapshot_missing:'尚未保存本实验期初 ISP 快照。请先调用 vision_course_isp({action:"save"}) 保存原始配置，确保随时可一键恢复。',
+  camera_isp_snapshot_changed:'板端实时 ISP 配置或期初基线与记录不一致（可能有外部修改或重新采流）。请先核对当前配置并按需恢复期初快照。',
+  camera_recovery_required:'上一次 ISP 写入或恢复尚未确认闭合。严禁继续发起新写入，请先调用 vision_course_isp({action:"revert"}) 或 restore 核对并恢复期初快照。',
+  camera_capture_busy:'本组相机正在执行另一项操作（预检、采图、ISP 调试或板端检测）。请等待当前操作结束并通过对应 *_status 查询进度后再试。',
+  vision_device_busy:'板端相机设备正忙（HTTP 429，本次未写入硬件）。请等待数秒待并发请求完成后直接重试，切勿强行重置。',
+  vision_device_archive_capacity:'当前实验的设备操作归档条数已达上限。先核对 ISP 已恢复且已停流，再在同设备上新建实验继续并保留旧归档。',
+  vision_device_history_capacity:'当前实验的操作历史已达上限。先核对 ISP 已恢复且已停流，再在同设备上新建实验继续并保留旧归档。',
+  vision_recovery_recording_failed:'板端 SDK 恢复已确认成功，但服务端写回恢复记录失败。切勿盲目重试写入或覆盖快照，请立即联系助教核对实验记录。',
+  vision_calibration_illuminant_selection_required:'AWB 多光源标定结果包含多个色温/光源，上板应用时必须传 options: { illuminantId: "<光源ID>" }（可先查标定 result 查看可用光源列表）。',
+  vision_calibration_roi_bounds_or_bayer_alignment_invalid:'AWB 灰卡 ROI 必须满足 width≥4、height≥4 且 x/y/width/height 均为偶数（2×2 Bayer 对齐），且不能超出图像边界。',
+  robogo_login_required:'RoboGO OAuth 授权尚未完成或已失效。请在工作台「训练与量化」点击「连接 RoboGO」完成授权后重试。',
+  board_launcher_locked:'板端检测已有另一任务持有设备锁或上次运行未释放锁。请确认无并发检测运行并核对归档目录后再试。',
+  camera_archive_quota_full:'当前账号的证据归档存储配额已满。请联系助教清理旧归档或扩容后再试。',
+};
+const invalid=(req,error)=>{
+  const hint=error.hint??ERROR_HINTS[error.message];
+  return reply(req,{result:{content:[{type:'text',text:JSON.stringify({error:error.message,...(hint?{hint}:{})})}],isError:true}});
+};
 
 const session=workbenchSession(process.env.RDK_VISION_COURSE_SESSION_DIR);
+
+async function imageResult(status,images,preview) {
+  const mediaDir=studioMediaDir();
+  if(mediaDir) {
+    try {
+      const {bytes,sha256,label,mimeType='image/png'}=preview;
+      const image=await publishImage(mediaDir,{mimeType,sha256},bytes,label);
+      return content({...status,__type:'studio_local_preview',ok:true,...image});
+    } catch {
+      // Plain MCP image blocks also work outside Studio.
+    }
+  }
+  const result=content(status);
+  for(const {bytes,mimeType='image/png'} of images) result.content.push({type:'image',mimeType,data:bytes.toString('base64')});
+  return result;
+}
+
+const calibrationDemoRoot=new URL('../web/calibration-demo/',import.meta.url);
+function calibrationDemo() {
+  const status=JSON.parse(readFileSync(new URL('result.json',calibrationDemoRoot),'utf8'));
+  const bytes=readFileSync(new URL('preview.png',calibrationDemoRoot));
+  if(createHash('sha256').update(bytes).digest('hex')!==status.sha256['preview.png']) {
+    throw new Error('calibration_demo_preview_mismatch');
+  }
+  return {status,preview:{bytes,sha256:status.sha256['preview.png'],label:'标定输入预览 · D65 合成平场'}};
+}
 
 export async function dispatch(req) {
   if (!req || req.jsonrpc!=='2.0' || typeof req.method!=='string') return rpcError(req??{},-32600,'Invalid request');
@@ -58,36 +120,82 @@ export async function dispatch(req) {
     if (name==='vision_course_next') return respond(content(guideCourse(plan,args)));
     if (name==='vision_course_view') {
       guideCourse(plan,args);
-      const url=await session.open();
-      if (Object.keys(args).length) await session.sync({patch:args});
-      return respond(content({url,title:'视觉 Pipeline · 课堂工作台',scope:'this_computer',
-        instruction:'返回地址表示课堂服务已就绪。请调用 studio_open_url 让 Studio 显示工作台；工具不可用时给出 Markdown 链接 [打开课堂工作台](返回地址)，并提示学员点击。'}));
+      const allowPrevious=Object.keys(args).length===0;
+      const url=await session.open({allowPrevious});
+      if (!allowPrevious) await session.sync({patch:args});
+      const current=await session.sync(undefined,{allowPrevious});
+      const legacy=current.workbenchBuild!==workbenchBuild;
+      const nextStep=guideCourse(plan,current.resume).nextStep;
+      return respond(content({url,...(legacy?{previousWorkbench:true}:{}),title:'视觉 Pipeline · 课堂工作台',scope:'this_computer',
+        openInStudio:{url,target:'local'},nextStep,...(current.recentUiEvents?.length?{recentUiEvents:current.recentUiEvents}:{}),
+        instruction:(legacy?'原实验仍运行旧界面。可继续原实验。需要新版界面时请先导出进度和成果，关闭旧工作台并重启 RDK Studio 后再打开工作台。':'')+'请用 openInStudio 的原始参数调用 studio_open_url。工具不可用时给出可点击的 [打开课堂工作台] 链接。请按 nextStep 给出当前一个动作和验收条件。仅打开课堂时无需连接设备或启动采集。'}));
     }
     if (name==='vision_course_sync') {
       if (Object.keys(args).some(key=>!['patch','clearBlockers'].includes(key))) throw new Error('invalid_arguments');
       const body=Object.keys(args).length?{patch:args.patch??{},clearBlockers:args.clearBlockers}:undefined;
       const updated=await session.sync(body);
-      return respond(content({...guideCourse(plan,updated.resume),revision:updated.revision}));
+      return respond(content({...guideCourse(plan,updated.resume),revision:updated.revision,
+        ...(updated.recentUiEvents?.length?{recentUiEvents:updated.recentUiEvents}:{})}));
     }
     if (name==='vision_course_camera') {
       if (!Object.hasOwn(args,'action')||Object.keys(args).some(key=>!['action','scene'].includes(key))) throw new Error('invalid_arguments');
       return respond(content(await session.camera(args)));
     }
     if (name==='vision_course_camera_status') {
-      if (Object.keys(args).length) throw new Error('invalid_arguments');
-      return respond(content(await session.camera()));
+      if (Object.keys(args).some(key=>key!=='photoRequestId')||
+          Object.hasOwn(args,'photoRequestId')&&(typeof args.photoRequestId!=='string'||!/^[a-f0-9-]{36}$/.test(args.photoRequestId))) {
+        throw new Error('invalid_arguments');
+      }
+      return respond(content(await session.cameraStatus(args.photoRequestId)));
     }
     if (name==='vision_course_preflight') {
       if(Object.keys(args).some(k=>k!=='run')||args.run!==undefined&&typeof args.run!=='boolean') throw new Error('invalid_arguments');
       return respond(content(await session.preflight(args.run)));
     }
+    if(name==='vision_course_calibration_recompute') {
+      if(Object.keys(args).length) throw new Error('invalid_arguments');
+      return respond(content(await recomputeCalibrationDemo()));
+    }
+    if(name==='vision_course_calibration_demo') {
+      if(Object.keys(args).length) throw new Error('invalid_arguments');
+      const {status,preview}=calibrationDemo();
+      return respond(await imageResult(status,[preview],preview));
+    }
+    if(name==='vision_course_calibration_status') {
+      return respond(content(await session.calibration(validateCalibrationStatus(args))));
+    }
+    if(name==='vision_course_calibration') {
+      return respond(content(await session.calibration(validateCalibrationAction(args),true)));
+    }
+    if(name==='vision_course_isp_example') {
+      const needWbImage=args.useWorkbenchImage===true||args.action==='inspect'||
+        (!args.scene&&!args.imagePath&&args.useLatestAttachment!==true&&(args.inheritCurrent===true||args.delta!==undefined||args.action==='auto'||args.mode==='auto'||args.preset==='auto'||Boolean(args.goal)));
+      const workbenchPractice=args.action==='undo'?null:await session.readPractice(needWbImage).catch(()=>null);
+      const outcome=ispExample(args,{workbenchPractice});
+      if(outcome.undoRequested) {
+        const undone=await session.undoPractice();
+        if(!undone?.ok) throw Object.assign(new Error(undone?.error??'practice_undo_unavailable'),{hint:'当前工作台没有可撤销的上一版 ISP 参数记录。'});
+        return respond(content({mode:'undo',ok:true,deviceUsed:false,restored:undone.practice}));
+      }
+      const {status,images,preview,practiceSync}=outcome;
+      if(!preview||!images?.length) return respond(content(status));
+      const sync=await session.syncPractice(practiceSync).catch(()=>({synced:false}));
+      return respond(await imageResult({...status,...(sync?.synced?{workbenchSynced:true,historyCount:sync.practice?.historyCount,canUndo:sync.practice?.canUndo}:{})},images,preview));
+    }
     if(name==='vision_course_isp') {
-      if(!Object.hasOwn(args,'action')||Object.keys(args).some(k=>!['action','goal','round','choice','reason','field','expected','value','trial'].includes(k))) throw new Error('invalid_arguments');
+      if(!Object.hasOwn(args,'action')||Object.keys(args).some(k=>!['action','goal','round','choice','reason','field','expected','value','values','trial','candidateId'].includes(k))) throw new Error('invalid_arguments');
       return respond(content(await session.isp(args)));
     }
     if(name==='vision_course_isp_status') {
+      const keys=Object.keys(args);
+      if(keys.length>1||keys.some(key=>key!=='round'&&key!=='trial')||
+          Object.hasOwn(args,'round')&&![1,2].includes(args.round)||
+          Object.hasOwn(args,'trial')&&(!Number.isSafeInteger(args.trial)||args.trial<1)) throw new Error('invalid_arguments');
+      return respond(content(await session.isp(undefined,keys.length?args:undefined)));
+    }
+    if(name==='vision_course_detection_status') {
       if(Object.keys(args).length) throw new Error('invalid_arguments');
-      return respond(content(await session.isp()));
+      return respond(content(await session.detection()));
     }
     throw new Error('unknown_tool');
   } catch(error) {
@@ -95,7 +203,8 @@ export async function dispatch(req) {
   }
 }
 
-if (isEntrypoint(import.meta)) {
+const entry=process.argv[1];
+if (entry && existsSync(entry) && import.meta.url===pathToFileURL(realpathSync(entry)).href) {
   const rx=createInterface({input:process.stdin,crlfDelay:Infinity});
   rx.on('line',async line=>{
     let input;

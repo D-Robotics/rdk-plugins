@@ -11,6 +11,10 @@ export function readWorkbenchState(file) {
     return state;
   } catch (error) {
     if (error.code==='ENOENT') return undefined;
+    if (error instanceof SyntaxError || error.message==='workbench_state_invalid') {
+      try { renameSync(file,file+'.corrupt-'+Date.now()); } catch {}
+      return undefined;
+    }
     throw error;
   }
 }

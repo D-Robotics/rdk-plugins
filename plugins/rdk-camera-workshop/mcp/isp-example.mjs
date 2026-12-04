@@ -1,0 +1,738 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, extname, isAbsolute, join } from 'node:path';
+import {
+  DEFAULT_ISP_PARAMS,
+  ISP_PARAM_BOUNDS,
+  ISP_PARAM_KEYS,
+  analyzeIspImage,
+  applyIspDelta,
+  applyIspPipeline,
+  buildIspDiagnosisNotes,
+  demosaicBayerRaw,
+  formatIspParamSummary,
+  normalizeIspParams,
+  parseRelativeGoalDelta,
+  solveAutoIsp,
+} from '../web/isp-engine.mjs';
+import {
+  applyGammaRgb,
+  composeCompareRgb,
+  decodeImageAuto,
+  decodeJpeg,
+  decodePng,
+  encodeJpeg,
+  encodePng,
+  resizeRgb,
+} from './isp-codec.mjs';
+
+const sceneCatalog = JSON.parse(readFileSync(new URL('../web/isp-example/scenes.json', import.meta.url), 'utf8')).scenes;
+const sceneMap = new Map(sceneCatalog.map(item => [item.id, item]));
+export const ISP_EXAMPLE_SCENES = sceneCatalog.map(item => item.id);
+
+const baselineCache = new Map();
+const renderedCache = new Map();
+
+function sceneImageUrl(scene, name) {
+  const rel = scene.id === 'chart'
+    ? '../web/isp-example/' + name + '.' + scene.ext
+    : '../web/isp-example/' + scene.id + '/' + name + '.' + scene.ext;
+  return new URL(rel, import.meta.url);
+}
+
+function loadBaseline(scene) {
+  let cached = baselineCache.get(scene.id);
+  if (cached) return cached;
+  const raw = readFileSync(sceneImageUrl(scene, 'gamma-20'));
+  const decoded = scene.ext === 'png' ? decodePng(raw) : decodeJpeg(raw);
+  cached = { raw, decoded };
+  baselineCache.set(scene.id, cached);
+  return cached;
+}
+
+export function renderIspExampleAsset(pathname) {
+  if (typeof pathname !== 'string' || pathname.includes('..') || !pathname.startsWith('/isp-example/')) return null;
+  const match = /^\/isp-example\/(?:([a-z0-9_-]+)\/)?(gamma|compare)-(\d+)\.(png|jpg)$/.exec(pathname);
+  if (!match) return null;
+  const [, dirScene, kind, rawIdx, ext] = match;
+  const sceneId = dirScene ?? 'chart';
+  const scene = sceneMap.get(sceneId);
+  if (!scene || scene.ext !== ext) return null;
+  const index = Number(rawIdx);
+  if (!Number.isInteger(index) || index < 11 || index > 29) return null;
+  if (kind === 'compare' && index === 20) return null;
+
+  const assetUrl = sceneImageUrl(scene, `${kind}-${index}`);
+  if (existsSync(assetUrl)) {
+    return [scene.mimeType, readFileSync(assetUrl)];
+  }
+
+  const cacheKey = `${scene.id}:${kind}:${index}`;
+  const hit = renderedCache.get(cacheKey);
+  if (hit) return [scene.mimeType, hit];
+
+  const { raw, decoded } = loadBaseline(scene);
+  let bytes;
+  if (kind === 'gamma' && index === 20) {
+    bytes = raw;
+  } else {
+    const gamma = index / 20;
+    const adjusted = applyGammaRgb(decoded.data, gamma);
+    if (kind === 'gamma') {
+      bytes = scene.ext === 'png'
+        ? encodePng(decoded.width, decoded.height, adjusted)
+        : encodeJpeg(decoded.width, decoded.height, adjusted, 88);
+    } else {
+      const barHeight = scene.ext === 'png' ? 36 : 30;
+      const cmp = composeCompareRgb(decoded.width, decoded.height, decoded.data, adjusted, {
+        topLabel: 'BASELINE  GAMMA 1.00',
+        bottomLabel: 'CANDIDATE  GAMMA ' + gamma.toFixed(2),
+        barHeight,
+      });
+      bytes = scene.ext === 'png'
+        ? encodePng(cmp.width, cmp.height, cmp.data)
+        : encodeJpeg(cmp.width, cmp.height, cmp.data, 86);
+    }
+  }
+  renderedCache.set(cacheKey, bytes);
+  return [scene.mimeType, bytes];
+}
+
+export const ISP_EXAMPLE_PRESETS = [
+  'auto',
+  'recommended',
+  'lowlight_rescue',
+  'hdr_backlight',
+  'dehaze',
+  'cool_wb',
+  'warm_wb',
+  'sharp_detail',
+  'denoise_clean',
+  'over_sharpen_demo',
+  'reset',
+];
+
+const NAMED_PRESETS = {
+  lowlight_rescue: { exposureEv: 0.7, shadows: 52, highlights: -25, gamma: 0.72, brightness: 2, contrast: 1.10, saturation: 1.12, wbShift: 0, denoise: 0.30, sharpness: 0.40 },
+  hdr_backlight: { exposureEv: -0.2, shadows: 68, highlights: -75, gamma: 0.80, brightness: 0, contrast: 1.10, saturation: 1.12, wbShift: 0, denoise: 0.20, sharpness: 0.35 },
+  dehaze: { exposureEv: -0.1, shadows: 0, highlights: -10, gamma: 1.20, brightness: -18, contrast: 1.55, saturation: 1.45, wbShift: -4, denoise: 0.10, sharpness: 0.50 },
+  cool_wb: { exposureEv: 0.1, shadows: 0, highlights: 0, gamma: 0.95, brightness: 0, contrast: 1.05, saturation: 1.10, wbShift: -36, denoise: 0, sharpness: 0.25 },
+  warm_wb: { exposureEv: 0, shadows: 0, highlights: 0, gamma: 0.95, brightness: 0, contrast: 1.05, saturation: 1.10, wbShift: 24, denoise: 0, sharpness: 0.20 },
+  sharp_detail: { exposureEv: 0, shadows: 0, highlights: 0, gamma: 0.95, brightness: 0, contrast: 1.15, saturation: 1.25, wbShift: 0, denoise: 0.10, sharpness: 1.10 },
+  denoise_clean: { exposureEv: 0.2, shadows: 25, highlights: -10, gamma: 0.90, brightness: 0, contrast: 1.06, saturation: 1.08, wbShift: 0, denoise: 0.55, sharpness: 0.25 },
+  over_sharpen_demo: { exposureEv: 0, shadows: 0, highlights: 0, gamma: 1.00, brightness: 0, contrast: 1.20, saturation: 1.30, wbShift: 0, denoise: 0, sharpness: 2.00 },
+  reset: { ...DEFAULT_ISP_PARAMS },
+};
+
+const ALLOWED_KEYS = new Set([
+  'action', 'mode', 'scene', 'imagePath', 'useWorkbenchImage', 'useLatestAttachment',
+  'preset', 'goal', 'outputPath', 'inheritCurrent', 'delta',
+  'rawWidth', 'rawHeight', 'bayerPattern', 'bitDepth', 'blackLevel',
+  ...ISP_PARAM_KEYS,
+]);
+
+const LAB_TRIGGER_KEYS = [
+  'action', 'mode', 'imagePath', 'useWorkbenchImage', 'useLatestAttachment',
+  'preset', 'goal', 'outputPath', 'inheritCurrent', 'delta',
+  'rawWidth', 'rawHeight', 'bayerPattern', 'bitDepth', 'blackLevel',
+  'exposureEv', 'shadows', 'highlights', 'brightness', 'contrast',
+  'saturation', 'wbShift', 'denoise', 'sharpness',
+];
+
+const ALLOWED_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.raw', '.bin']);
+const ALLOWED_RAW_EXTS = new Set(['.raw', '.bin']);
+const ALLOWED_OUTPUT_EXTS = new Set(['.jpg', '.jpeg', '.png']);
+const MAX_LOCAL_IMAGE_BYTES = 32 * 1024 * 1024;
+
+function withHint(code, hint) {
+  return Object.assign(new Error(code), { hint });
+}
+
+function readImage(scene, name, label) {
+  const url = sceneImageUrl(scene, name);
+  let bytes;
+  if (existsSync(url)) {
+    bytes = readFileSync(url);
+  } else {
+    const pathname = scene.id === 'chart'
+      ? `/isp-example/${name}.${scene.ext}`
+      : `/isp-example/${scene.id}/${name}.${scene.ext}`;
+    const rendered = renderIspExampleAsset(pathname);
+    if (!rendered) throw new Error('isp_example_asset_missing');
+    bytes = rendered[1];
+  }
+  return { bytes, sha256: createHash('sha256').update(bytes).digest('hex'), label, mimeType: scene.mimeType };
+}
+
+/** Optional fallback decoder ONLY for exotic formats (WebP/BMP/Progressive JPEG) not covered by pure-JS SOF0/PNG. */
+function decodeWithPythonFallback(srcPath) {
+  const script = String.raw`
+import io, json, sys
+from PIL import Image, ImageOps
+im = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert("RGB")
+w, h = im.size
+if w > 840:
+    nh = max(2, int(round(h * (840.0 / w))) & ~1)
+    im = im.resize((840, nh), Image.Resampling.LANCZOS)
+buf = io.BytesIO()
+im.save(buf, format="PNG")
+sys.stdout.buffer.write(buf.getvalue())
+`;
+  const pngBytes = execFileSync('python3', ['-c', script, srcPath], {
+    maxBuffer: 20 * 1024 * 1024,
+    timeout: 15000,
+  });
+  return decodePng(pngBytes);
+}
+
+/** Find newest uploaded image inside RDK Studio chat-attachments directory (within maxAgeMs). */
+export function findLatestChatAttachment(
+  root = process.env.RDK_VISION_COURSE_CHAT_ATTACHMENTS_DIR ?? join(homedir(), '.rdkstudio', 'chat-attachments'),
+  maxAgeMs = 60 * 60 * 1000,
+) {
+  if (!root || !existsSync(root)) return null;
+  let newest = null;
+  const cutoff = Date.now() - maxAgeMs;
+  const scan = (dir, depth = 0) => {
+    if (depth > 3) return;
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of entries) {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) {
+        scan(full, depth + 1);
+      } else if (ent.isFile()) {
+        const ext = extname(ent.name).toLowerCase();
+        if (!ALLOWED_IMAGE_EXTS.has(ext)) continue;
+        try {
+          const st = statSync(full);
+          if (st.size > 0 && st.size <= MAX_LOCAL_IMAGE_BYTES && st.mtimeMs >= cutoff) {
+            if (!newest || st.mtimeMs > newest.mtimeMs) {
+              newest = { path: full, mtimeMs: st.mtimeMs, size: st.size, name: ent.name };
+            }
+          }
+        } catch {}
+      }
+    }
+  };
+  scan(root, 0);
+  return newest;
+}
+
+function coerceFiniteNumber(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return NaN;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+
+function validateParamMap(obj, labelPrefix = '') {
+  for (const key of ISP_PARAM_KEYS) {
+    if (!Object.hasOwn(obj, key) || obj[key] === undefined || obj[key] === null) {
+      if (obj[key] === null) delete obj[key];
+      continue;
+    }
+    const raw = obj[key];
+    const val = coerceFiniteNumber(raw);
+    const [lo, hi] = ISP_PARAM_BOUNDS[key];
+    if (!Number.isFinite(val)) {
+      throw withHint('invalid_arguments', `${labelPrefix}${key} 必须为有限数值（收到 ${typeof raw}: ${JSON.stringify(raw)}）。`);
+    }
+    if (val < lo || val > hi) {
+      throw withHint('invalid_arguments', `${labelPrefix}${key} 必须在 [${lo}, ${hi}] 范围内。`);
+    }
+    obj[key] = val;
+  }
+}
+
+function validateDeltaMap(delta) {
+  if (!delta || typeof delta !== 'object' || Array.isArray(delta)) {
+    throw withHint('invalid_arguments', 'delta 必须为对象，例如 { wbShift: -10, sharpness: -0.2 }。');
+  }
+  for (const [key, raw] of Object.entries(delta)) {
+    if (raw === undefined || raw === null) {
+      delete delta[key];
+      continue;
+    }
+    if (!ISP_PARAM_KEYS.includes(key)) {
+      throw withHint('invalid_arguments', `delta 不支持参数 ${key}，可用：${ISP_PARAM_KEYS.join(', ')}。`);
+    }
+    const val = coerceFiniteNumber(raw);
+    const [lo, hi] = ISP_PARAM_BOUNDS[key];
+    const span = hi - lo;
+    if (!Number.isFinite(val)) {
+      throw withHint('invalid_arguments', `delta.${key} 必须为有限数值（收到 ${typeof raw}: ${JSON.stringify(raw)}）。`);
+    }
+    if (Math.abs(val) > span) {
+      throw withHint('invalid_arguments', `delta.${key} 增量超出合理跨度（±${span}）。`);
+    }
+    delta[key] = val;
+  }
+}
+
+function decodeSourceBuffer({ bytes, ext, filePath, rawMeta }) {
+  if (ALLOWED_RAW_EXTS.has(ext)) {
+    if (!rawMeta?.width || !rawMeta?.height) {
+      throw withHint('invalid_arguments', '处理 Bayer RAW 文件需同时提供 rawWidth 和 rawHeight（及可选 bayerPattern/bitDepth/blackLevel）。');
+    }
+    const demosaiced = demosaicBayerRaw(bytes, rawMeta);
+    const resized = resizeRgb(demosaiced.data, demosaiced.width, demosaiced.height, 840);
+    return { ...resized, origWidth: demosaiced.width, origHeight: demosaiced.height, isRaw: true };
+  }
+  let decoded;
+  try {
+    decoded = decodeImageAuto(bytes);
+  } catch {
+    if (filePath && existsSync(filePath)) {
+      decoded = decodeWithPythonFallback(filePath);
+    } else {
+      throw withHint('isp_decode_failed', '纯 JS 解码器仅直接支持 PNG/Baseline JPEG/Bayer RAW；请检查图片格式或提供本地文件路径。');
+    }
+  }
+  const resized = resizeRgb(decoded.data, decoded.width, decoded.height, 840);
+  return { ...resized, origWidth: decoded.width, origHeight: decoded.height, isRaw: false };
+}
+
+function computeDeltaMetrics(before, after) {
+  return {
+    meanLuma: Number((after.meanLuma - before.meanLuma).toFixed(2)),
+    darkPct: Number((after.darkPct - before.darkPct).toFixed(2)),
+    clipPct: Number((after.clipPct - before.clipPct).toFixed(2)),
+    meanSat: Number((after.meanSat - before.meanSat).toFixed(2)),
+    edgeSharpness: Number((after.edgeSharpness - before.edgeSharpness).toFixed(2)),
+    noiseEstimate: Number((after.noiseEstimate - before.noiseEstimate).toFixed(2)),
+    dynamicRange: after.dynamicRange - before.dynamicRange,
+    wbCastIndex: Number((after.wbCastIndex - before.wbCastIndex).toFixed(1)),
+  };
+}
+
+function buildCompareAsciiLabels(params, isAuto) {
+  const parts = [];
+  if (Math.abs(params.exposureEv) > 1e-6) parts.push(`EV${params.exposureEv > 0 ? '+' : ''}${params.exposureEv.toFixed(1)}`);
+  if (Math.abs(params.shadows) >= 1) parts.push(`SH${params.shadows > 0 ? '+' : ''}${Math.round(params.shadows)}`);
+  if (Math.abs(params.highlights) >= 1) parts.push(`HI${params.highlights > 0 ? '+' : ''}${Math.round(params.highlights)}`);
+  if (Math.abs(params.gamma - 1) > 1e-6) parts.push(`G${params.gamma.toFixed(2)}`);
+  if (Math.abs(params.contrast - 1) > 1e-6) parts.push(`C${params.contrast.toFixed(2)}`);
+  if (Math.abs(params.saturation - 1) > 1e-6) parts.push(`S${params.saturation.toFixed(2)}`);
+  if (Math.abs(params.wbShift) >= 1) parts.push(`WB${params.wbShift > 0 ? '+' : ''}${Math.round(params.wbShift)}`);
+  if (params.denoise > 1e-6) parts.push(`NR${params.denoise.toFixed(2)}`);
+  if (params.sharpness > 1e-6) parts.push(`EE${params.sharpness.toFixed(2)}`);
+  const tag = parts.length ? parts.slice(0, 6).join(' ') : 'IDENTITY';
+  return {
+    topLabel: 'BEFORE  ORIGINAL',
+    bottomLabel: `${isAuto ? 'AUTO ' : 'TUNED '}${tag}`,
+  };
+}
+
+/**
+ * Pure-JS, Zero-Python 10-Parameter Linear ISP Tuning, 2-Pass Auto-ISP Solver,
+ * Bayer RAW Demosaic & Multi-Turn Stateful Workbench Sync.
+ */
+export function ispExample(args = {}, context = {}) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('invalid_arguments');
+  for (const key of Object.keys(args)) {
+    if (!ALLOWED_KEYS.has(key)) throw new Error('invalid_arguments');
+  }
+
+  const action = args.action ?? 'tune';
+  if (!['tune', 'auto', 'undo', 'inspect'].includes(action)) {
+    throw withHint('invalid_arguments', 'action 仅支持 tune / auto / undo / inspect。');
+  }
+
+  const wbPractice = context.workbenchPractice ?? null;
+  const wbState = wbPractice?.state ?? null;
+
+  // ── Inspect current bidirectional workbench practice state ──
+  if (action === 'inspect') {
+    return {
+      status: {
+        mode: 'inspect',
+        deviceUsed: false,
+        workbenchOpen: Boolean(wbPractice),
+        activeScene: wbState?.scene ?? (wbState?.hasCustomImage ? 'custom' : null),
+        hasCustomImage: Boolean(wbState?.hasCustomImage),
+        customImageLabel: wbState?.customImageLabel ?? null,
+        currentParameters: wbState?.params ? normalizeIspParams(wbState.params) : null,
+        parameterSummary: wbState?.params ? formatIspParamSummary(wbState.params) : null,
+        historyCount: wbPractice?.historyCount ?? 0,
+        canUndo: Boolean(wbPractice?.canUndo),
+        recentHistory: wbPractice?.history ?? [],
+        availableScenes: sceneCatalog.map(item => ({
+          id: item.id, shortTitle: item.shortTitle, title: item.title, badge: item.badge,
+        })),
+      },
+      images: [],
+      preview: null,
+      practiceSync: null,
+    };
+  }
+
+  // ── Undo marker (handled asynchronously by server.mjs via session.undoPractice) ──
+  if (action === 'undo') {
+    return { undoRequested: true };
+  }
+
+  const hasImagePath = args.imagePath !== undefined;
+  const hasSceneArg = args.scene !== undefined;
+  const useWbArg = args.useWorkbenchImage === true;
+  const useLatestAttArg = args.useLatestAttachment === true;
+  const explicitSourceCount = [hasSceneArg, hasImagePath, useWbArg, useLatestAttArg].filter(Boolean).length;
+  if (explicitSourceCount > 1) {
+    throw withHint('invalid_arguments', 'scene、imagePath、useWorkbenchImage 与 useLatestAttachment 请只传其中一个。');
+  }
+
+  // Validate explicit parameters & delta early (work on shallow copy so caller args are not mutated unexpectedly)
+  const workingArgs = { ...args, ...(args.delta && typeof args.delta === 'object' && !Array.isArray(args.delta) ? { delta: { ...args.delta } } : {}) };
+  validateParamMap(workingArgs);
+  if (workingArgs.delta !== undefined) {
+    validateDeltaMap(workingArgs.delta);
+    if (Object.keys(workingArgs.delta).length === 0) delete workingArgs.delta;
+  }
+  args = workingArgs;
+
+  // Determine whether to run 10-param linear Lab mode vs exact legacy single-Gamma course mode
+  const useLabMode = LAB_TRIGGER_KEYS.some(k => args[k] !== undefined);
+
+  // ── Legacy single-Gamma exact mode (100% backward compatible with course & tests) ──
+  if (!useLabMode) {
+    const sceneId = args.scene ?? 'chart';
+    const scene = sceneMap.get(sceneId);
+    if (!scene) {
+      throw withHint('invalid_arguments', '未知示例场景：' + String(sceneId) + '。可用场景：' + ISP_EXAMPLE_SCENES.join('、'));
+    }
+    const gamma = args.gamma ?? 1;
+    if (typeof gamma !== 'number' || !Number.isFinite(gamma) || gamma < 0.55 || gamma > 1.45) {
+      throw new Error('invalid_arguments');
+    }
+    const index = Math.round(gamma * 20);
+    if (Math.abs(gamma - index / 20) > 1e-9) throw new Error('invalid_arguments');
+    const baseline = readImage(scene, 'gamma-20', scene.shortTitle + ' · 基线 Gamma 1.00');
+    const candidate = index === 20
+      ? baseline
+      : readImage(scene, 'gamma-' + index, scene.shortTitle + ' · 候选 Gamma ' + gamma.toFixed(2));
+    const preview = index === 20
+      ? baseline
+      : readImage(scene, 'compare-' + index, scene.shortTitle + ' · Gamma 1.00 → ' + gamma.toFixed(2));
+    const status = {
+      source: scene.source,
+      scene: scene.id,
+      sceneTitle: scene.title,
+      shortTitle: scene.shortTitle,
+      deviceUsed: false,
+      parameter: 'gamma',
+      baseline: 1,
+      gamma: Number(gamma.toFixed(2)),
+      recommendedGamma: scene.recommendedGamma,
+      availableScenes: sceneCatalog.map(item => ({
+        id: item.id, shortTitle: item.shortTitle, title: item.title, badge: item.badge,
+      })),
+      ...(scene.device ? { device: scene.device, date: scene.date, frameId: scene.frameId } : {}),
+      ...(scene.readbackHash ? { readbackHash: scene.readbackHash } : {}),
+      note: '仅基于离线示例图生成，不是实时相机采集或板端 ISP 回读。',
+    };
+    return {
+      status,
+      images: index === 20 ? [baseline] : [baseline, candidate],
+      preview,
+      practiceSync: { mode: 'gamma', scene: scene.id, gamma: Number(gamma.toFixed(2)), source: 'chat' },
+    };
+  }
+
+  // ── Full 10-Parameter Linear-Light ISP / Auto-ISP / Multi-Turn Delta / Bayer RAW Mode ──
+  const goal = typeof args.goal === 'string' ? args.goal.replace(/[\u0000-\u001f\u007f]/gu, ' ').trim().slice(0, 240) : '';
+  const preset = args.preset;
+  if (preset !== undefined && (typeof preset !== 'string' || !ISP_EXAMPLE_PRESETS.includes(preset))) {
+    throw withHint('invalid_arguments', '未知预设：' + String(preset) + '。可用预设：' + ISP_EXAMPLE_PRESETS.join('、'));
+  }
+
+  // Decide source (explicit -> latest chat attachment -> workbench custom image -> inherited scene -> lowlight default)
+  let sourceKind = 'scene'; // 'scene' | 'local' | 'workbench' | 'attachment'
+  let scene = null;
+  let sourcePath = null;
+  let sourceBytes = null;
+  let sourceExt = '.jpg';
+  let sourceTitle = '';
+  let customLabel = '';
+
+  const hasExplicitNumericParams = ISP_PARAM_KEYS.some(k => args[k] !== undefined);
+  const autoInherit = args.inheritCurrent === true ||
+    args.delta !== undefined ||
+    (!hasSceneArg && !hasImagePath && !useWbArg && !useLatestAttArg && wbState && (wbState.hasCustomImage || wbState.scene));
+
+  if (useLatestAttArg) {
+    const latest = findLatestChatAttachment();
+    if (!latest) {
+      throw withHint('attachment_not_found', '最近 60 分钟内在 ~/.rdkstudio/chat-attachments 未找到上传图片；请先拖图进对话框或传 imagePath。');
+    }
+    sourceKind = 'attachment';
+    sourcePath = latest.path;
+    sourceExt = extname(latest.path).toLowerCase();
+    sourceBytes = readFileSync(latest.path);
+    customLabel = '聊天附件 · ' + latest.name;
+    sourceTitle = customLabel;
+  } else if (useWbArg || (!hasSceneArg && !hasImagePath && autoInherit && wbState?.hasCustomImage && wbPractice?.customImageBase64)) {
+    if (!wbPractice?.customImageBase64) {
+      throw withHint('workbench_image_missing', '右侧工作台当前没有已上传的本地图片；请先在工作台点击「导入本地图」，或在对话里传 imagePath。');
+    }
+    sourceKind = 'workbench';
+    sourceBytes = Buffer.from(wbPractice.customImageBase64, 'base64');
+    sourceExt = wbPractice.customImageMimeType === 'image/png' ? '.png' : '.jpg';
+    customLabel = wbPractice.customImageLabel || wbState?.customImageLabel || '工作台图片';
+    sourceTitle = customLabel;
+  } else if (hasImagePath) {
+    if (typeof args.imagePath !== 'string' || !isAbsolute(args.imagePath)) {
+      throw withHint('invalid_arguments', 'imagePath 必须是本机图片的绝对路径。');
+    }
+    sourceExt = extname(args.imagePath).toLowerCase();
+    if (!ALLOWED_IMAGE_EXTS.has(sourceExt)) {
+      throw withHint('invalid_arguments', '仅支持 jpg/jpeg/png/webp/bmp/raw/bin 图片格式。');
+    }
+    if (!existsSync(args.imagePath)) throw withHint('image_not_found', '本地图片不存在：' + args.imagePath);
+    const lst = lstatSync(args.imagePath);
+    if (lst.isSymbolicLink() || !lst.isFile() || lst.size > MAX_LOCAL_IMAGE_BYTES) {
+      throw withHint('invalid_arguments', '本地图片不支持符号链接、无效文件或超过 32 MB 限制。');
+    }
+    sourceKind = 'local';
+    sourcePath = args.imagePath;
+    sourceBytes = readFileSync(args.imagePath);
+    customLabel = '本地图片 · ' + basename(args.imagePath);
+    sourceTitle = customLabel;
+  } else {
+    const inheritedSceneId = autoInherit && wbState?.scene && sceneMap.has(wbState.scene) ? wbState.scene : 'lowlight';
+    const sceneId = args.scene ?? inheritedSceneId;
+    scene = sceneMap.get(sceneId);
+    if (!scene) {
+      throw withHint('invalid_arguments', '未知示例场景：' + String(sceneId) + '。可用场景：' + ISP_EXAMPLE_SCENES.join('、'));
+    }
+    sourceKind = 'scene';
+    sourceExt = '.' + scene.ext;
+    sourceBytes = readFileSync(sceneImageUrl(scene, 'gamma-20'));
+    sourceTitle = scene.shortTitle;
+  }
+
+  // Validate optional outputPath
+  let outputPath = '';
+  if (args.outputPath !== undefined) {
+    if (typeof args.outputPath !== 'string' || !isAbsolute(args.outputPath)) {
+      throw withHint('invalid_arguments', 'outputPath 必须是绝对路径（.jpg 或 .png）。');
+    }
+    const outExt = extname(args.outputPath).toLowerCase();
+    if (!ALLOWED_OUTPUT_EXTS.has(outExt)) {
+      throw withHint('invalid_arguments', 'outputPath 仅支持 .jpg/.jpeg/.png。');
+    }
+    if (!existsSync(dirname(args.outputPath))) {
+      throw withHint('invalid_arguments', 'outputPath 所在目录不存在：' + dirname(args.outputPath));
+    }
+    if (existsSync(args.outputPath) && lstatSync(args.outputPath).isSymbolicLink()) {
+      throw withHint('invalid_arguments', 'outputPath 不允许覆盖符号链接：' + args.outputPath);
+    }
+    outputPath = args.outputPath;
+  }
+
+  // Decode source image cleanly in pure JS (PNG/JPEG/Bayer RAW; fallback to Python only for WebP/BMP/progressive)
+  const rawMeta = ALLOWED_RAW_EXTS.has(sourceExt) ? {
+    width: args.rawWidth,
+    height: args.rawHeight,
+    pattern: args.bayerPattern ?? 'RGGB',
+    bitDepth: args.bitDepth ?? 10,
+    blackLevel: args.blackLevel ?? 64,
+  } : null;
+  const decoded = decodeSourceBuffer({ bytes: sourceBytes, ext: sourceExt, filePath: sourcePath, rawMeta });
+
+  // Decide whether to run 2-Pass Auto-ISP Solver vs Explicit / Preset / Relative Delta
+  const sameWorkbenchTarget = Boolean(
+    wbState?.params && (
+      (sourceKind === 'workbench') ||
+      (sourceKind === 'scene' && wbState.scene === scene?.id) ||
+      ((sourceKind === 'local' || sourceKind === 'attachment') && wbState.hasCustomImage && wbState.customImageLabel === customLabel)
+    ),
+  );
+  const hasExplicitDelta = Boolean(args.delta && Object.keys(args.delta).length > 0);
+  const shouldInheritParams = Boolean(
+    sameWorkbenchTarget &&
+    preset !== 'reset' &&
+    preset !== 'recommended' &&
+    preset !== 'auto' &&
+    args.mode !== 'auto' &&
+    (action !== 'auto' || (args.inheritCurrent === true && hasExplicitDelta)) &&
+    (args.inheritCurrent === true || hasExplicitDelta || (!preset && !hasExplicitNumericParams && Boolean(goal))),
+  );
+
+  const wantAutoSolve =
+    !shouldInheritParams && (
+      action === 'auto' ||
+      args.mode === 'auto' ||
+      preset === 'auto' ||
+      (!preset && !hasExplicitNumericParams && !hasExplicitDelta && Boolean(goal))
+    );
+
+  let params;
+  let afterRgb;
+  let beforeStats;
+  let afterStats;
+  let autoMeta = null;
+  let appliedDelta = null;
+
+  if (wantAutoSolve) {
+    const solved = solveAutoIsp(decoded.data, decoded.width, decoded.height, goal, 3);
+    params = solved.params;
+    afterRgb = solved.outputBytes;
+    beforeStats = solved.beforeStats;
+    afterStats = solved.afterStats;
+    autoMeta = {
+      iterations: solved.iterations,
+      diagnosedDefects: solved.diagnosedDefects,
+      refinements: solved.refinements,
+    };
+  } else {
+    let base = { ...DEFAULT_ISP_PARAMS };
+    if (shouldInheritParams) {
+      base = normalizeIspParams(wbState.params);
+    } else if (preset === 'recommended') {
+      base = normalizeIspParams(scene?.recommendedLab ?? NAMED_PRESETS.lowlight_rescue);
+    } else if (preset && NAMED_PRESETS[preset]) {
+      base = normalizeIspParams(NAMED_PRESETS[preset]);
+    } else if (scene && !hasExplicitNumericParams && !args.delta) {
+      base = normalizeIspParams(scene.recommendedLab ?? DEFAULT_ISP_PARAMS);
+    }
+
+    // Apply explicit parameter overrides first
+    params = normalizeIspParams(args, base);
+
+    // Apply numeric delta and/or relative natural-language delta when inheriting
+    if (args.delta) {
+      params = applyIspDelta(params, args.delta);
+      appliedDelta = args.delta;
+    } else if (shouldInheritParams && !hasExplicitNumericParams && goal) {
+      const parsedDelta = parseRelativeGoalDelta(goal);
+      if (Object.keys(parsedDelta).length > 0) {
+        params = applyIspDelta(params, parsedDelta);
+        appliedDelta = parsedDelta;
+      }
+    }
+
+    beforeStats = analyzeIspImage(decoded.data, decoded.width, decoded.height, 3);
+    afterRgb = applyIspPipeline(decoded.data, decoded.width, decoded.height, params, 3);
+    afterStats = analyzeIspImage(afterRgb, decoded.width, decoded.height, 3);
+  }
+
+  // Encode tuned JPEG & before/after vertical comparison JPEG in pure JS (zero Python!)
+  const tunedJpeg = encodeJpeg(decoded.width, decoded.height, afterRgb, 90);
+  const { topLabel, bottomLabel } = buildCompareAsciiLabels(params, wantAutoSolve);
+  const cmp = composeCompareRgb(decoded.width, decoded.height, decoded.data, afterRgb, {
+    topLabel,
+    bottomLabel,
+    barHeight: 30,
+  });
+  const compareJpeg = encodeJpeg(cmp.width, cmp.height, cmp.data, 88);
+
+  // Optional export of full-resolution tuned file to outputPath
+  let savedOutput = null;
+  if (outputPath) {
+    const outExt = extname(outputPath).toLowerCase();
+    const outBytes = outExt === '.png'
+      ? encodePng(decoded.width, decoded.height, afterRgb)
+      : encodeJpeg(decoded.width, decoded.height, afterRgb, 94);
+    writeFileSync(outputPath, outBytes);
+    savedOutput = {
+      path: outputPath,
+      sha256: createHash('sha256').update(outBytes).digest('hex'),
+      bytes: outBytes.length,
+    };
+  }
+
+  const summary = formatIspParamSummary(params);
+  const deltaMetrics = computeDeltaMetrics(beforeStats, afterStats);
+  const diagnostics = buildIspDiagnosisNotes(beforeStats, afterStats, params, autoMeta);
+  if (params.sharpness >= 1.55 && !diagnostics.some(m => m.includes('锐度 USM'))) {
+    diagnostics.unshift(`锐度 USM 已推到 ${params.sharpness.toFixed(2)}，黑白高反差边缘会出现明显白边光晕（Overshoot），请用 2.5× 放大镜核查。`);
+  }
+
+  const compareSha = createHash('sha256').update(compareJpeg).digest('hex');
+  const tunedSha = createHash('sha256').update(tunedJpeg).digest('hex');
+
+  const compareAsset = {
+    bytes: compareJpeg,
+    sha256: compareSha,
+    label: `${sourceTitle} · ${summary}`,
+    mimeType: 'image/jpeg',
+  };
+  const tunedAsset = {
+    bytes: tunedJpeg,
+    sha256: tunedSha,
+    label: `${sourceTitle} · 调优结果 (${summary})`,
+    mimeType: 'image/jpeg',
+  };
+
+  // Encode custom source preview JPEG for workbench SSE sync when using local/attachment/RAW image
+  let customPreviewBase64;
+  if (sourceKind !== 'scene') {
+    const baseJpeg = encodeJpeg(decoded.width, decoded.height, decoded.data, 88);
+    customPreviewBase64 = baseJpeg.toString('base64');
+  }
+
+  const resolvedSource = decoded.isRaw
+    ? 'local_bayer_raw_isp_sim'
+    : sourceKind === 'scene'
+      ? (scene.source + '_10param_linear_isp')
+      : 'local_image_7param_isp_sim';
+
+  const status = {
+    mode: 'lab',
+    engine: 'pure_js_linear_10param_isp_v2',
+    source: resolvedSource,
+    ...(scene ? { scene: scene.id, sceneTitle: scene.title, shortTitle: scene.shortTitle } : { scene: 'custom', shortTitle: customLabel }),
+    ...(sourcePath ? { imagePath: sourcePath } : {}),
+    ...(sourceKind === 'attachment' ? { fromChatAttachment: true } : {}),
+    ...(sourceKind === 'workbench' ? { fromWorkbenchUpload: true } : {}),
+    ...(decoded.isRaw ? { bayerRaw: rawMeta } : {}),
+    deviceUsed: false,
+    inheritedPreviousParams: shouldInheritParams,
+    ...(appliedDelta ? { appliedDelta } : {}),
+    ...(autoMeta ? { autoSolver: autoMeta } : {}),
+    ...(preset ? { preset } : {}),
+    ...(goal ? { goal } : {}),
+    parameters: params,
+    parameterSummary: summary,
+    dimensions: {
+      original: [decoded.origWidth, decoded.origHeight],
+      rendered: [decoded.width, decoded.height],
+    },
+    metrics: {
+      before: beforeStats,
+      after: afterStats,
+      delta: deltaMetrics,
+    },
+    diagnostics,
+    ...(savedOutput ? { savedOutput } : {}),
+    availableScenes: sceneCatalog.map(item => ({
+      id: item.id, shortTitle: item.shortTitle, title: item.title, badge: item.badge,
+    })),
+    availablePresets: ISP_EXAMPLE_PRESETS,
+    note: '基于纯 JS 线性 RGB 域 10 参数 ISP 管线实时渲染（零 Python 依赖），不是实时相机硬件寄存器回读；已同步至右侧工作台「示例图练习」可继续微调或撤销。',
+  };
+
+  return {
+    status,
+    images: [compareAsset, tunedAsset],
+    preview: compareAsset,
+    practiceSync: {
+      mode: 'lab',
+      source: 'chat',
+      ...(scene ? { scene: scene.id } : { scene: 'custom' }),
+      params,
+      ...(goal ? { goal } : {}),
+      ...(customPreviewBase64 ? {
+        customImageBase64: customPreviewBase64,
+        customImageMimeType: 'image/jpeg',
+        customImageLabel: customLabel,
+      } : {}),
+    },
+  };
+}

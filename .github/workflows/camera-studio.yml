@@ -41,10 +41,10 @@ jobs:
           $ErrorActionPreference = "Stop"
           $base = "https://rdkstudio.bj.bcebos.com/rdkstudio-new/win32"
           $installer = Join-Path $env:RUNNER_TEMP "studio-installer.exe"
-          curl.exe -fLsS --retry 2 --max-time 240 -o $installer "$base/RDK%20Studio%20Setup%201.5.8.exe"
+          curl.exe -fLsS --retry 2 --max-time 420 -o $installer "$base/RDK%20Studio%20Setup%201.7.0.exe"
           if ($LASTEXITCODE -ne 0) { throw "Studio download failed" }
           $actual = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($installer)))
-          if ($actual -ne "qqbJOHcWnddZSHkBHR+0T4nKftZhRrKBaSgLmlhK4NTcbvSoiNEXfGedHQyfLGFTW7lgfjKyrE4ph198rDysgg==") { throw "Studio installer checksum mismatch" }
+          if ($actual -ne "G11qbKE2BSPZgGWYU0MUJ1uZtwrLOy7ZwRGHyD1AUHBBxyLCNjVMAo3o1UWiE4oF3XJCJIaqeJskHGvMApt5XA==") { throw "Studio installer checksum mismatch" }
           $unpacked = Join-Path $env:RUNNER_TEMP "Studio payload"
           7z x -y "-o$unpacked" $installer | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "NSIS extraction failed" }

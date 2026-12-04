@@ -6,6 +6,7 @@ const issues = {
   vision_device_transport_failed: { stageId:'connect', message:'X5 未连通。请上电并接上可传数据的 Type-C，或提供可达的局域网地址。', userAction:'接回 X5，或提供板卡的局域网地址。' },
   dataset_unconfirmed: { stageId:'data', message:'需要确定数据集版本和划分。', userAction:'选择课堂数据集，或提供本组标注的目录。' },
   training_image_unavailable: { stageId:'train', message:'RoboGO 训练镜像不可选。让助教检查兑换码、项目和镜像权限，并在提交截止时分流。' },
+  devmachine_unavailable: { stageId:'train', message:'本组开发机入口、权限或数据尚未就绪。保留阻塞记录，先做相机和 ISP，到点按产物分流。' },
   training_run_failed: { stageId:'train', message:'原 Run 已失败。保留失败日志，按当前时间和已有产物分流。' },
   ptq_image_unavailable: { stageId:'quantize', message:'量化镜像不可选。让助教检查 X5 工具链或课程预跑产物。' },
   course_runner_unavailable: { stageId:'deploy', message:'当前 runner 无法加载课程模型。需要匹配三类标签和输出头的 X5 运行入口。' },
@@ -29,6 +30,12 @@ export function presetModelHash(reference) {
 const validReference = v => typeof v==='string' && v.trim().length>0 && v.length<=300 && !/[\u0000-\u001f\u007f]/u.test(v);
 const isObject = v => v!==null && typeof v==='object' && !Array.isArray(v);
 const minuteValid = n => Number.isInteger(n) && n>=0 && n<=180;
+export function classroomClock(plan, offset, startOverride) {
+  const base=typeof startOverride==='string'&&/^\d{1,2}:\d{2}$/.test(startOverride)?startOverride:plan.referenceStart;
+  const [hour,minute]=base.split(':').map(Number);
+  const total=(hour*60+minute+offset)%1440;
+  return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
+}
 const runStates = ['submitted','queued','running','completed','artifact_ready','failed'];
 const inferenceResults=['运行成功','运行失败'];
 const targetResults=['检出','未检出','未验证'];
@@ -38,13 +45,13 @@ export const detectionResults = { inference_result:inferenceResults, target_resu
 export const guideSchema = {
   type:'object',
   properties:{
-    evidence:{ type:'object', description:'本工位实际回执引用。已核对的工具回执、Run ID、文件路径或哈希可以作为引用。',
+    evidence:{ type:'object', description:'本组实际回执引用。已核对的工具回执、Run ID、文件路径或哈希可以作为引用。',
       properties:Object.fromEntries(Object.keys(labels).map(k=>[k,detectionResults[k]?{type:'string',enum:detectionResults[k]}:evidenceKey])), additionalProperties:false },
     blockers:{ type:'object', description:'仍存在的问题及诊断回执。', properties:Object.fromEntries(Object.keys(issues).map(k=>[k,evidenceKey])), additionalProperties:false },
     elapsedMinutes:{ type:'integer', minimum:0, maximum:180, description:'实际开场后经过的分钟。彩排可传明确的彩排时钟。' },
     camera:{anyOf:[{type:'null'},{type:'object',properties:{experimentId:{type:'string',pattern:cameraIdPattern},runId:{type:'string',pattern:cameraIdPattern}},required:['experimentId'],additionalProperties:false}],
       description:'与 Camera Workshop 的实际实验和可选 AI Run 绑定。null 解除绑定。'},
-    path:{ type:'string', enum:['A','B','C'], description:'本工位已明确选择的完成路径。' },
+    path:{ type:'string', enum:['A','B','C'], description:'本组已明确选择的完成路径。' },
     run:{ type:'object', description:'RoboGO 已有 Run 的只读状态回执。', properties:{
       id:evidenceKey, state:{ type:'string', enum:runStates }, receipt:evidenceKey,
       name:{type:'string',pattern:'^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$',description:'RoboGO 任务名，用于查询并核对原 Run ID。'},
@@ -66,6 +73,25 @@ function task(id, fields=steps[id].fields) {
   const { title, ask, tool }=steps[id];
   return { stageId:id, title, instruction:ask, ...(tool?{tool}:{}), ...(stepEntries[id]?{entry:stepEntries[id]}:{}),
     requiredEvidence:fields.map(key=>({key,label:labels[key]})) };
+}
+
+export function classroomStep(plan,id,startOverride) {
+  const cutoff=classroomClock(plan,plan.deadlines.deployAt,startOverride);
+  const blindStart=classroomClock(plan,plan.breakPolicy.endMinute,startOverride);
+  const baseOverrides={
+    break:{ask:'茶歇期间，助教只查看原 Run，更新状态并给预计超时的实验准备预置产物。'+blindStart+' 开始个人盲选。'},
+    await_route:{title:'核对部署准备，等待 '+cutoff+' 分流',ask:'检查模型来源和设备状态，先登记需要的预置模型或演示。'+cutoff+' 开放 A/B/C 选择。'},
+  };
+  if(plan.training.workflow!=='devmachine') return {...steps[id],...baseOverrides[id]};
+  const overrides={
+    data:{title:'核对本组开发机与课程数据',ask:'打开开发机连接卡，核对 GPU、数据版本、三类顺序及训练验证划分。'},
+    train:{title:'启动一次本组开发机训练',ask:'到点按本组连接卡启动。记下原任务 ID、启动回执和日志位置，回 Studio 继续 ISP。'},
+    check_run:{title:'核对本组原训练任务',ask:'查看本组任务的原日志和预计完成时间。更新已有记录，再继续相机步骤。'},
+    quantize:{title:'核对本组 ONNX 和 X5 INT8 产物',ask:'从本组连接卡的产物位置取同一次任务的 ONNX、PTQ 回执和 INT8 BIN，核对 SHA-256。'},
+    break:{ask:'茶歇期间助教核对各组原任务，并为超时实验准备预置产物。'+blindStart+' 开始个人盲选。'},
+    await_route:{title:'核对部署准备，等待 '+cutoff+' 分流',ask:'先核对模型来源和本组相机。'+cutoff+' 开放 A/B/C 选择。'},
+  };
+  return {...steps[id],...overrides[id]};
 }
 
 export function guideCourse(plan, args={}) {
@@ -92,6 +118,9 @@ export function guideCourse(plan, args={}) {
     evidence.run_id=run.id;
   }
   const { submitStart, submitBy, runCheckpoint, deployAt, deliverAt }=plan.deadlines;
+  const direct=plan.training.workflow==='devmachine';
+  const blindStart=classroomClock(plan,plan.breakPolicy.endMinute);
+  const trainingBlocked=direct?blockers.devmachine_unavailable:blockers.training_image_unavailable;
   const missing=id=>steps[id].fields.filter(k=>(!evidence[k]||
     ['target_result','preset_target_result'].includes(k)&&evidence[k]==='未验证'||
     ['inference_result','preset_inference_result'].includes(k)&&evidence[k]==='运行失败')&&
@@ -115,20 +144,21 @@ export function guideCourse(plan, args={}) {
   const boardBlocked=Boolean(blockers.vision_device_transport_failed);
   const depBlocked=boardBlocked||Boolean(blockers.course_runner_unavailable);
   const boardReady=done('connect') && !depBlocked;
-  const passedSubmit=minute!==undefined && minute>=submitBy && !evidence.run_id;
+  const trained=direct?Boolean(run):Boolean(evidence.run_id);
+  const passedSubmit=minute!==undefined && minute>=submitBy && !trained;
   const atDeployment=minute!==undefined && minute>=deployAt;
   const isBreak=minute!==undefined && minute>=plan.breakPolicy.startMinute && minute<plan.breakPolicy.endMinute;
   const missedRun=passedSubmit || run?.state==='failed' || Boolean(blockers.training_run_failed);
   const likelyLate=minute!==undefined && minute>=runCheckpoint && run?.etaMinute>deployAt && !ownReady;
-  const timeToChoose=atDeployment||(minute===undefined&&(missedRun||done('reproduce')));
+  const timeToChoose=atDeployment||(!direct&&minute===undefined&&(missedRun||done('reproduce')));
   const choices=paths.map(p=>{
-    if (p.id==='A') return {...p, available:ownReady&&!depBlocked, reason:!cloudModelReady?'请刷新原 Run，核对平台返回的 X5 INT8 SHA-256 与本组模型一致。':!ownReady?'需要本人训练、验证、ONNX 与 INT8 回执。':depBlocked?'本工位设备或执行入口待恢复。':'本人产物已记录，可以走本人板端验证。'};
-    if (p.id==='B') return {...p, available:Boolean(presetModelHash(evidence.preset_model))&&!depBlocked, reason:!presetModelHash(evidence.preset_model)?'请输入预置模型来源及 SHA-256。':depBlocked?'本工位暂时不能运行模型。':'预置产物已记录。'};
+    if(direct&&p.id!=='C'&&!boardReady) return {...p,available:false,reason:'请先核对本组相机新帧、板卡连接和原始 ISP 快照。'};
+    if (p.id==='A') return {...p, available:ownReady&&!depBlocked, reason:!cloudModelReady?'请刷新原 Run，核对平台返回的 X5 INT8 SHA-256 与本组模型一致。':!ownReady?'需要本人训练、验证、ONNX 与 INT8 回执。':depBlocked?'本组设备或执行入口待恢复。':'本人产物已记录，可以走本人板端验证。'};
+    if (p.id==='B') return {...p, available:Boolean(presetModelHash(evidence.preset_model))&&!depBlocked, reason:!presetModelHash(evidence.preset_model)?'请输入预置模型来源及 SHA-256。':depBlocked?'本组暂时不能运行模型。':'预置产物已记录。'};
     return {...p, available:true, reason:evidence.demo_reference?'已有演示来源。':'选择后补充讲师演示或录像来源。'};
   });
   const recommended=choices.find(p=>p.available).id;
   const actualPath=choices.find(p=>p.id===path);
-  const trained=Boolean(evidence.run_id);
   const checkpointDue=minute!==undefined&&minute>=runCheckpoint&&!atDeployment;
   const needsPreflight=checkpointDue&&!ownReady;
   const checkedThisCheckpoint=run?.checkedAtMinute>=runCheckpoint;
@@ -138,9 +168,14 @@ export function guideCourse(plan, args={}) {
     preflight:needsPreflight?(likelyLate||missedRun?'prepare_backup':checkedThisCheckpoint?'checked':'due'):null,
     submitStart, submitBy, checkpointAt:runCheckpoint, deployAt,
     instruction:trained
-      ? ownReady?'本人模型可用于板端验证。':isBreak||atDeployment?'查询原 Run 和预计完成时间。按课堂时间分流。':'Run 已记录，继续相机步骤。'
-      : passedSubmit?'提交窗口已结束，准备预置产物或讲师演示。':'先存基线图，按助教的组序在提交窗口提交一次，保留 Run ID。' };
-  const create=id=>task(id,missing(id));
+      ? ownReady?'本组模型可用于板端验证。':isBreak||atDeployment?'核对原任务和预计完成时间。按课堂时间分流。':'原任务已登记，继续相机步骤。'
+      : passedSubmit?'训练启动窗口已结束，准备预置产物或讲师演示。':direct?
+        '按本组连接卡核对 GPU、课程数据和启动命令。只启动一次，登记原任务 ID 和首行日志。':
+        '先存基线图，按助教的组序在提交窗口提交一次，保留 Run ID。' };
+  const create=(id,fields=missing(id))=>{
+    const {title,ask}=classroomStep(plan,id);
+    return {...task(id,fields),title,instruction:ask};
+  };
   const reportIssue=code=>({ ...task(issues[code].stageId,[]),kind:'resolve_blocker',instruction:issues[code].message });
   const restoreDone=done('restore') || (path==='C' && !evidence.original_snapshot && Boolean(evidence.device_unused));
   const pendingCamera=mainCamera.find(id=>!done(id));
@@ -162,7 +197,7 @@ export function guideCourse(plan, args={}) {
     else if (!restoreDone) nextStep=create('restore');
     else if (!done('deliver')) nextStep=create('deliver');
   } else if (atDeployment) nextStep={...task('route',[]),kind:'select_path'};
-  else if (!trained && !missedRun && !blockers.training_image_unavailable && (minute!==undefined&&minute>=submitStart || minute===undefined&&(done('baseline')||boardBlocked))) {
+  else if (!trained && !missedRun && !trainingBlocked && (minute!==undefined&&minute>=submitStart || minute===undefined&&(done('baseline')||boardBlocked))) {
     nextStep=blockers.dataset_unconfirmed?reportIssue('dataset_unconfirmed'):create(done('data')?'train':'data');
   } else if (isBreak) {
     nextStep=create('break');
@@ -170,13 +205,13 @@ export function guideCourse(plan, args={}) {
     nextStep={...task('route',[]),kind:'select_path'};
   } else if (boardBlocked) nextStep=reportIssue('vision_device_transport_failed');
   else if (pendingCamera==='blind'&&minute!==undefined&&minute<plan.breakPolicy.endMinute) {
-    nextStep=trained&&!ownReady?task('check_run',[]):{...task('break',[]),instruction:'相机探索已记录。等 11:20 开始盲选，也可以先准备两张实际对照图。'};
+    nextStep=trained&&!ownReady?create('check_run',[]):{...create('break',[]),instruction:'相机探索已记录。等 '+blindStart+' 开始盲选，也可以先准备两张实际对照图。'};
   }
   else if (pendingCamera) nextStep=create(pendingCamera);
-  else if (ownReady||missedRun&&checkpointDue) nextStep={...task('await_route',[]),kind:'await_cutoff'};
+  else if (ownReady||missedRun&&checkpointDue) nextStep={...create('await_route',[]),kind:'await_cutoff'};
   else if (['completed','artifact_ready'].includes(run?.state) && !blockers.ptq_image_unavailable) nextStep=create('quantize');
-  else if (trained) nextStep={...task('check_run',[]),kind:'check_existing_run',runReference:evidence.run_id};
-  else if (blockers.training_image_unavailable) nextStep=reportIssue('training_image_unavailable');
+  else if (trained) nextStep={...create('check_run',[]),kind:'check_existing_run',runReference:evidence.run_id};
+  else if (trainingBlocked) nextStep=reportIssue(direct?'devmachine_unavailable':'training_image_unavailable');
   else nextStep=create(done('data')?'train':'data');
 
   if (pendingBoardObservation&&['live','preset_deploy'].includes(nextStep?.stageId)) {
@@ -220,7 +255,7 @@ export function guideCourse(plan, args={}) {
       learnerBoardEvidenceRecorded:Boolean(boardExecutionRecorded),
       targetResult:path==='A'?evidence.target_result??null:path==='B'?evidence.preset_target_result??null:null,
       unfinished:[...lessonGaps,
-        ...(path==='C'?['本人板端模型部署和实时检测']:path==='B'?['本人模型训练、PTQ 和部署闭环']:boardExecutionRecorded?[]:['本工位部署与实时检测'])],
+        ...(path==='C'?['本人板端模型部署和实时检测']:path==='B'?['本人模型训练、PTQ 和部署闭环']:boardExecutionRecorded?[]:['本组部署与实时检测'])],
       recoveryConfirmedInRecord:done('restore') },
     awaitingUser:nextStep?.kind==='recovery'?[]:Object.entries(blockers).flatMap(([code])=>issues[code].userAction?[{code,instruction:issues[code].userAction}]:[]),
     evidenceToRecheck:[...recheck], stages:progress,

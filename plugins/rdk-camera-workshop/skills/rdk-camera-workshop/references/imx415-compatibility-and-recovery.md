@@ -1,5 +1,17 @@
 # X5 / IMX415 兼容性与失败恢复
 
+## 0. 症状 → 根因 → 原子动作快速决策树
+
+| 现场症状 / 错误码 | 优先排查根因 | 推荐动作顺序 |
+|---|---|---|
+| `camera_isp_stream_required` / `actual_stream_required` / `vision_device_checks_failed` | X5 相机服务冷启动未开流，或板端检测刚重启服务 | 先 `vision_camera_probe` → `vision_camera_bringup` → `vision_pipeline_validate`；切勿直接重试 ISP 写 |
+| `vision_device_busy` (`429`) | 另一项采集/调试占用互斥锁（未写硬件） | 等待进行中任务结束再重试；**不要**误触恢复流程 |
+| `isp_write_unconfirmed_restore_required` / `cleanupRequired: true` | 上次写后读回/取帧中断，`isp-write.json` 处于恢复围栏 | 严禁新写入；先 `vision_camera_readiness` 查原快照 → `vision_isp_restore(baselineId)` 或 `vision_ai_debug_restore_original` → 验证新帧 |
+| `isp_control_float32_required` / `isp_module_field_quantization_required` / `-5 (-EIO)` | 曝光未按行周期整数行、模拟增益未按 Q3.5 (`log2Steps=32`) 或 AWB 增益未按 Q2.10 (`fixedScale=1024`) 对齐 | 读取 `controls_get` / `baseline.rules` 的量化元数据，经服务端/插件量化函数对齐后再写 |
+| `vision_device_archive_capacity` / `quota_exceeded` | 单实验归档或回执达上限 | 先确认原配置恢复并停流，再以同 `targetId` 新建实验继续（保留旧归档） |
+| 画面全黑、彩条、偶发丢帧或 30fps 不稳 | MIPI lane / INCK / 接收器时钟兼容或驱动未适配 | 核对 `vision_camera_stream_analyze` 连续帧窗口与下文 30fps / 接收器兼容实测边界；勿把未测物理 INCK 当已认证 |
+| 画面发糊、雾感或局部过曝反光 | 物理手动对焦失焦、IR-CUT 状态或镜面强反射 | 先核对物理对焦/IR-CUT/布光；数字锐化无法救回失焦，勿用强降亮度伪造改善 |
+
 ## 截至2026-10-16的最新实机结论与阅读入口
 
 先读[最新实机结果与R3](#2026-10-16-新原sdk基线固定aeawb的cproc负结果及r3)和[源码审计及下一步](#2026-10-16-只读sensor源码审计收口与下一步)；下方早期`documentation_preflight_only`等表述保留当时的历史范围。

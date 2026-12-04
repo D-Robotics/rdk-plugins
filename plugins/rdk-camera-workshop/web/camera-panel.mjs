@@ -1,11 +1,12 @@
 const messages={
+  camera_credential_missing:'已找到相机连接配置，但缺少凭据文件。请在相机插件重新配置相机凭据，再刷新。',
   camera_unconfigured:'先在 Camera Workshop 配置相机服务，再回来刷新。',
   camera_configuration_invalid:'本机连接配置不可读或格式有误。请在相机插件运行连接自检。',
   camera_service_unreachable:'暂时联系不到相机服务，请检查服务是否在线。',
   camera_auth_required:'当前身份无法读取相机实验，请在 Camera Workshop 核对账号。',
   camera_archive_missing:'当前身份看不到这个实验或帧，请重新选择实验。',
   camera_frame_integrity_failed:'存档字节与回执不符。请在相机插件检查原始帧。',
-  camera_binding_invalid:'工位相机关联已变更，请刷新当前实验。',
+  camera_binding_invalid:'相机关联已变更，请刷新当前实验。',
 };
 const archiveTime=value=>typeof value==='string'&&!Number.isNaN(Date.parse(value))?new Date(value).toLocaleString('zh-CN',{hour12:false}):'时间待核对';
 const statusLabels={queued:'排队',running:'执行中',completed:'完成',canceled:'已取消',failed:'失败',interrupted:'中断'};
@@ -18,8 +19,8 @@ export function createCameraPanel({key, $, element, button, field, openDialog, n
   let loading=false;
   let thumbnail;
 
-  async function request(path) {
-    const response=await fetch(path,{headers:{'X-Workshop-Session':key}});
+  async function request(path,background=false) {
+    const response=await fetch(path,{headers:{'X-Workshop-Session':key,...(background?{'X-Workshop-Poll':'1'}:{})}});
     if(!response.ok) {
       const body=await response.json().catch(()=>({}));
       throw new Error(messages[body.error]??'读取相机记录失败，请刷新重试。');
@@ -29,10 +30,13 @@ export function createCameraPanel({key, $, element, button, field, openDialog, n
   async function chooseExperiment() {
     try {
       const {experiments}=await (await request('/camera/experiments')).json();
-      if(!experiments.length) {notify('当前账号没有相机实验。请先在 Camera Workshop 创建本工位实验。');return;}
-      openDialog('关联本工位相机实验',[
-        field('experimentId','实验名称',{value:getBinding()?.experimentId??'',options:[['','选择此工位的实验'],
-          ...experiments.map(exp=>[exp.id,exp.title+' · '+(exp.sensorModel??'相机型号待确认')])]}),
+      if(!experiments.length) {notify('当前账号没有相机实验。请先在 Camera Workshop 创建本组实验。');return;}
+      const sorted=[...experiments].sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+      const defaultId=getBinding()?.experimentId??sorted[0].id;
+      openDialog('关联本组相机实验',[
+        element('p',getBinding()?'切换本组关联的相机实验，原实验记录仍保留。':'已默认选中最近更新的实验，确认后即可运行预检、拍照与调参。','action-copy'),
+        field('experimentId','实验名称',{value:defaultId,options:[
+          ...sorted.map((exp,idx)=>[exp.id,(idx===0?'[最近] ':'')+exp.title+' · '+(exp.sensorModel??'相机型号待确认')])]}),
       ],data=>bind({experimentId:data.experimentId}),'关联');
     } catch(error) { notify(error.message); }
   }
@@ -85,7 +89,7 @@ export function createCameraPanel({key, $, element, button, field, openDialog, n
       const image=element('img','','camera-frame-preview');
       const href=URL.createObjectURL(entry.file);
       image.alt='Camera Workshop 相机存档';image.src=href;
-      openDialog('本工位相机存档',[image,element('p',`${frame.width} × ${frame.height} · 存档于 ${archiveTime(frame.archivedAt)}`)],()=>{
+      openDialog('本组相机存档',[image,element('p',`${frame.width} × ${frame.height} · 存档于 ${archiveTime(frame.archivedAt)}`)],()=>{
         if(entry.experimentId!==getBinding()?.experimentId) throw new Error(messages.camera_binding_invalid);
         attach([entry]);
       },'附入成果包');
@@ -145,7 +149,7 @@ export function createCameraPanel({key, $, element, button, field, openDialog, n
     }
   }
   function poll() {
-    if(!loading&&!$('dialog').open&&['queued','running'].includes(archive?.activeRun?.status)) void refresh();
+    if(!document.hidden&&!loading&&!$('dialog').open&&['queued','running'].includes(archive?.activeRun?.status)) void refresh();
   }
   return {render,syncBinding,poll};
 }

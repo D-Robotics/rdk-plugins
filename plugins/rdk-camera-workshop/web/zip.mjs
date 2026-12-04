@@ -1,14 +1,21 @@
 // Stored ZIP records and CRC checksums. Input paths are chosen by the workbench.
+const crcTable=(()=>{
+  const table=new Uint32Array(256);
+  for (let i=0;i<256;i++) {
+    let c=i;
+    for (let bit=0;bit<8;bit++) c=(c>>>1)^((c&1)?0xedb88320:0);
+    table[i]=c>>>0;
+  }
+  return table;
+})();
+
 export function storedZip(entries) {
   const encoder=new TextEncoder();
   const chunks=[], directory=[];
   let offset=0, directorySize=0;
   function crc32(bytes) {
     let crc=0xffffffff;
-    for (const value of bytes) {
-      crc^=value;
-      for(let bit=0;bit<8;bit++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);
-    }
+    for (let i=0;i<bytes.length;i++) crc=crcTable[(crc^bytes[i])&0xff]^(crc>>>8);
     return (crc^0xffffffff)>>>0;
   }
   for (const [path,bytes] of entries) {
