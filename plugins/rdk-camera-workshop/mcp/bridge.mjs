@@ -18,7 +18,7 @@ const REST_ENDPOINT = '/api/ops/observability/vision-workshop';
 const modulePath = fileURLToPath(import.meta.url);
 const protocols = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const onboarding = process.env.RDK_CAMERA_WORKSHOP_ONBOARDING === '1';
-const PLUGIN_VERSION = '1.5.16';
+const PLUGIN_VERSION = '1.5.17';
 const RESOLVED_PLUGIN_VERSION = (() => {
   if (PLUGIN_VERSION !== '1.3.0') return PLUGIN_VERSION;
   try {

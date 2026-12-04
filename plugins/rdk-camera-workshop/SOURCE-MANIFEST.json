@@ -1,5 +1,5 @@
 {
-  "version": "1.5.16",
+  "version": "1.5.17",
   "variant": "studio",
   "cameraSourceVersion": "1.2.0",
   "courseSourceVersion": "0.8.1",
@@ -32,7 +32,7 @@
     {
       "path": "mcp/bridge.mjs",
       "bytes": 52261,
-      "sha256": "b65554f6df35a8d7fc48605cad7f61d5d63d6231f0e9c52211b71225770be19b"
+      "sha256": "dd129652a91bc262f41a06175772764e4ecf32128d48f6e4856c51046a69300c"
     },
     {
       "path": "mcp/calibration-chat.mjs",
@@ -66,13 +66,13 @@
     },
     {
       "path": "mcp/isp-codec.mjs",
-      "bytes": 33007,
-      "sha256": "80ac7d2cace17eea20b5a093cb31c09a2c31af5ea6a2ac1eedad425e67abc4bc"
+      "bytes": 33325,
+      "sha256": "60011b1d2e2170998f52daf9a4592e6cff2fba44d8289d346cb02faf8ee923e0"
     },
     {
       "path": "mcp/isp-example.mjs",
-      "bytes": 32018,
-      "sha256": "fc59665cd3e0de62c4b385965d0e4b9db47f037a5125ff292b327c78e1f7beeb"
+      "bytes": 35765,
+      "sha256": "10efe6d72049f735754a0010372d88affcd6c01538975ef4fcc7d88ee3d3a939"
     },
     {
       "path": "mcp/learner-isp.mjs",
@@ -86,8 +86,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "bytes": 27033,
-      "sha256": "f35a435b865db63516f7c045dcb3082ec37413ae217c375c4ed96c6c4c146f31"
+      "bytes": 27959,
+      "sha256": "ed09aa697f54cd505f88ba1fea680d284c9a91a47424441c297b3e1c45699bf0"
     },
     {
       "path": "mcp/setup.mjs",
@@ -127,12 +127,17 @@
     {
       "path": "plugin.json",
       "bytes": 710,
-      "sha256": "f660c57837666b35f0ba64786fead5d3d01bb906c257ad5f4dc16f3504dd7449"
+      "sha256": "476c70a4df027e9184ac6471d4c26e5d6ed831baf22a8056dfee0bfe66ff7891"
     },
     {
       "path": "README.md",
       "bytes": 678,
-      "sha256": "7756a891a1bc9aaa673557260a04eaa4d1cd50cc7cc315950d72f756fef2511b"
+      "sha256": "603cbf8280fef3ade1a93c00526c3885b3f39db85d27faaca2aaab8478bf3355"
+    },
+    {
+      "path": "skills/ai-isp-tuning/SKILL.md",
+      "bytes": 5600,
+      "sha256": "c0abedd5409ce22cf4242cb7d8dcb8ea66d59c9745826bb63aaed36a1399abcb"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
@@ -231,8 +236,8 @@
     },
     {
       "path": "skills/rdk-camera-workshop/SKILL.md",
-      "bytes": 16578,
-      "sha256": "2e51edffab9d1e96c47448716a77a54d3eaad1bcd95cdf53bdc5afd77c5a2a36"
+      "bytes": 17089,
+      "sha256": "c9809b066d3cd940b23229a525bce705e15776f0496eddb60b9526cb8624ce1f"
     },
     {
       "path": "skills/rdk-vision-workshop/assets/course-plan.json",
@@ -256,8 +261,8 @@
     },
     {
       "path": "skills/rdk-vision-workshop/SKILL.md",
-      "bytes": 18834,
-      "sha256": "87159895c9eeb538dd8f797f32571086f3706a3e34fd8c7c43de976d574f134b"
+      "bytes": 20003,
+      "sha256": "a802e5b5941b004f1788194353216a7a0edff1f35d26463e20e57302110676a6"
     },
     {
       "path": "web/app.mjs",
@@ -421,8 +426,8 @@
     },
     {
       "path": "web/isp-engine.mjs",
-      "bytes": 39654,
-      "sha256": "b5bcd051ed4297e1d58381349a766d1817b3778596782d35dcfea45c3cec3515"
+      "bytes": 43180,
+      "sha256": "89439536e2bd208e5ca55ae4001cc65e2f9a136662d0b83c37a6a6067aeeac7c"
     },
     {
       "path": "web/isp-example/backlight/gamma-20.jpg",
@@ -486,8 +491,8 @@
     },
     {
       "path": "WORKSHOP.md",
-      "bytes": 9303,
-      "sha256": "d34a44be614d89f4d80d045a81eaed050401d36dfdacf800d0ec2c751d1fdcc7"
+      "bytes": 9751,
+      "sha256": "bd65d70387235c1ccbda685a7b77fe47a7fec4e9781bb60c22e7bb7f2dd3962a"
     }
   ]
 }
