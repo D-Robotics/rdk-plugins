@@ -1,5 +1,5 @@
 {
-  "version": "1.5.14",
+  "version": "1.5.15",
   "variant": "studio",
   "cameraSourceVersion": "1.2.0",
   "courseSourceVersion": "0.8.1",
@@ -32,7 +32,7 @@
     {
       "path": "mcp/bridge.mjs",
       "bytes": 52261,
-      "sha256": "d7374e5023692e89659abcf16feff46d8bc7710131dc34dfc166dbda7708aa62"
+      "sha256": "79056f1bfc0a089e97186e58bf9d8cc7ebaf58ddaf2e7b52282f70382f7c8dd9"
     },
     {
       "path": "mcp/calibration-chat.mjs",
@@ -86,8 +86,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "bytes": 24421,
-      "sha256": "44fc103c8aea6d54c56ba98277fc487690d7e4c1ebfc2e3b2e7019d4478122ae"
+      "bytes": 25692,
+      "sha256": "33c38c713e7e650a44734930621b6c9d891d91b3b0b0bd706cefcf83794b68a1"
     },
     {
       "path": "mcp/setup.mjs",
@@ -127,12 +127,12 @@
     {
       "path": "plugin.json",
       "bytes": 710,
-      "sha256": "a857ddc6bfab14f4f26a07dced51305f0ad3fa9fd53a176e7d77bbd9de1bb413"
+      "sha256": "dd7f03ab333cc199a51eec72f8dca57ffa3e3aec286f60543dcb2dd2b759e327"
     },
     {
       "path": "README.md",
-      "bytes": 664,
-      "sha256": "8b8e77dbe62084205f5801234b071ebaf91481c1e01adbde77d77bb0ed70445b"
+      "bytes": 678,
+      "sha256": "900d3743d00ea279f6a15e72071a441092fd5e1632c31db41aee8de3b2511ec5"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
@@ -231,8 +231,8 @@
     },
     {
       "path": "skills/rdk-camera-workshop/SKILL.md",
-      "bytes": 16033,
-      "sha256": "7414fd911453633c665ac54b2015d163844f3930ab92652b3c4ef7f8aded3660"
+      "bytes": 16578,
+      "sha256": "2e51edffab9d1e96c47448716a77a54d3eaad1bcd95cdf53bdc5afd77c5a2a36"
     },
     {
       "path": "skills/rdk-vision-workshop/assets/course-plan.json",
@@ -256,8 +256,8 @@
     },
     {
       "path": "skills/rdk-vision-workshop/SKILL.md",
-      "bytes": 16715,
-      "sha256": "3c83506d5856a75d7f96827fd4360c8664ef4dbcadfd8e62c75fff681505ceb2"
+      "bytes": 17354,
+      "sha256": "06029ec09f578c0b8acc8611cf7739a123333669c35be990f759c59161eeb852"
     },
     {
       "path": "web/app.mjs",
@@ -486,8 +486,8 @@
     },
     {
       "path": "WORKSHOP.md",
-      "bytes": 8233,
-      "sha256": "dfb7c3f0fc2941a11486d632410eb06665a6e4921cdac291006a5fea1984b52b"
+      "bytes": 8716,
+      "sha256": "56c3bf41280d3f88a63975f833c006b80aada46cf325e3a2afd0dadf7a6a796d"
     }
   ]
 }
