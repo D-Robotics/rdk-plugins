@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Bounded stdio MCP transport for the reviewed d-obs camera tools. Node >= 22. */
-import { constants, readFileSync } from 'node:fs';
+import { constants, readFileSync, realpathSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, open, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -18,7 +18,7 @@ const REST_ENDPOINT = '/api/ops/observability/vision-workshop';
 const modulePath = fileURLToPath(import.meta.url);
 const protocols = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const onboarding = process.env.RDK_CAMERA_WORKSHOP_ONBOARDING === '1';
-const PLUGIN_VERSION = '1.5.13';
+const PLUGIN_VERSION = '1.5.14';
 const RESOLVED_PLUGIN_VERSION = (() => {
   if (PLUGIN_VERSION !== '1.3.0') return PLUGIN_VERSION;
   try {
@@ -813,6 +813,11 @@ export async function runBridge() {
   else if (pending.length) await schedule(pending);
   await Promise.all(active); await outputChain;
 }
-if (process.argv[1] && await realpath(process.argv[1]).catch(() => '') === modulePath) {
+// The host may launch the server through an 8.3 short name or another letter case than the module URL, so only canonical forms may be compared.
+export function sameModulePath(left, right) {
+  try { return path.relative(realpathSync.native(left), realpathSync.native(right)) === ''; } catch { return false; }
+}
+const isMainEntry = typeof import.meta.main === 'boolean' ? import.meta.main : Boolean(process.argv[1]) && sameModulePath(process.argv[1], modulePath);
+if (isMainEntry) {
   runBridge().catch(async () => { await output(rpcError(null, -32603, 'camera_bridge_stdio_failed')).catch(() => {}); process.exitCode = 1; });
 }

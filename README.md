@@ -23,11 +23,11 @@ https://47.110.142.255/ducklab-mcp/mcp/<token>
 详见 [plugins/duck-lab/README.md](plugins/duck-lab/README.md) ·
 [完整指南](docs/duck-lab-mcp-guide.md)
 
-### RDK Camera AI — 相机调试与视觉 Workshop（1.5.13）
+### RDK Camera AI — 相机调试与视觉 Workshop（1.5.14）
 
 日常相机调试（点亮、采流诊断、AI 看图调 ISP、恢复与验收）与 180 分钟课堂工作台：10 参数线性域 ISP、2-Pass 自动诊断、Bayer RAW、离线标定、X5 检测，按 A/B/C 分流并导出成果。真实采图、ISP 回读与上板检测需要连接已配置的设备服务；未配置连接时，插件仍提供版本查询与连接诊断两个工具，并给出配置指引。
 
-macOS 和 Windows 使用同一份 [Studio 插件 ZIP](dist/rdk-camera-workshop-1.5.13.zip)。通过扩展中心导入，要求选择目录时先解压，选择含 `plugin.json` 的目录。宿主未自动注册 MCP 时（如 Studio 1.5.8），在解压后的插件目录运行 `node mcp/studio-config.mjs`，按输出的配置在 MCP 设置中登记服务。进入新对话，输入「开始 180 分钟视觉 Workshop，打开课堂工作台，一步步带我完成」。[插件使用说明](plugins/rdk-camera-workshop/README.md)
+macOS 和 Windows 使用同一份 [Studio 插件 ZIP](dist/rdk-camera-workshop-1.5.14.zip)。通过扩展中心导入，要求选择目录时先解压，选择含 `plugin.json` 的目录。宿主未自动注册 MCP 时（如 Studio 1.5.8），在解压后的插件目录运行 `node mcp/studio-config.mjs`，按输出的配置在 MCP 设置中登记服务。进入新对话，输入「开始 180 分钟视觉 Workshop，打开课堂工作台，一步步带我完成」。[插件使用说明](plugins/rdk-camera-workshop/README.md)
 
 ### d-obs-agent — 可观测平台查询助手（0.1.0）
 

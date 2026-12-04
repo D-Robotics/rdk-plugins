@@ -1,5 +1,5 @@
 {
-  "version": "1.5.13",
+  "version": "1.5.14",
   "variant": "studio",
   "cameraSourceVersion": "1.2.0",
   "courseSourceVersion": "0.8.1",
@@ -31,8 +31,8 @@
     },
     {
       "path": "mcp/bridge.mjs",
-      "bytes": 51854,
-      "sha256": "39acdbb39d91d81db4ecb323de61680f9ab5d6e61f86a58e4a62b4b592233808"
+      "bytes": 52261,
+      "sha256": "d7374e5023692e89659abcf16feff46d8bc7710131dc34dfc166dbda7708aa62"
     },
     {
       "path": "mcp/calibration-chat.mjs",
@@ -127,12 +127,12 @@
     {
       "path": "plugin.json",
       "bytes": 710,
-      "sha256": "4990b0897d2cf114c3b85c407695d3e955167db3751e8b67d3c465b863b727f7"
+      "sha256": "a857ddc6bfab14f4f26a07dced51305f0ad3fa9fd53a176e7d77bbd9de1bb413"
     },
     {
       "path": "README.md",
       "bytes": 664,
-      "sha256": "b9c99d2bc02c63f8368f3fde05d01f033575d092ecfe6a0d4544c85bef2bb102"
+      "sha256": "8b8e77dbe62084205f5801234b071ebaf91481c1e01adbde77d77bb0ed70445b"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
