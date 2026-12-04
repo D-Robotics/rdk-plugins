@@ -8,6 +8,47 @@
       ],
       "env": {
         "RDK_CAMERA_WORKSHOP_ONBOARDING": "1"
+      },
+      "permissions": {
+        "default": "approval",
+        "tools": {
+          "vision_ai_debug_preview": "readonly",
+          "vision_ai_debug_status": "readonly",
+          "vision_calibration_apply_plan": "readonly",
+          "vision_calibration_asset_list": "readonly",
+          "vision_calibration_engines": "readonly",
+          "vision_calibration_task_get": "readonly",
+          "vision_calibration_task_list": "readonly",
+          "vision_calibration_task_result": "readonly",
+          "vision_camera_controls_get": "readonly",
+          "vision_camera_frame_preview": "readonly",
+          "vision_camera_knowledge_get": "readonly",
+          "vision_camera_knowledge_search": "readonly",
+          "vision_camera_preview_frame": "readonly",
+          "vision_camera_probe": "readonly",
+          "vision_camera_readiness": "readonly",
+          "vision_camera_response_analyze": "readonly",
+          "vision_camera_stream_analyze": "readonly",
+          "vision_camera_workflow": "readonly",
+          "vision_connection_status": "readonly",
+          "vision_experiment_get": "readonly",
+          "vision_experiment_list": "readonly",
+          "vision_isp_tuning_download": "readonly",
+          "vision_isp_tuning_export": "readonly",
+          "vision_isp_tuning_get": "readonly",
+          "vision_pipeline_validate": "readonly",
+          "vision_plugin_version": "readonly",
+          "vision_workshop_capabilities": "readonly",
+          "vision_workshop_delivery": "readonly",
+          "vision_workshop_export": "readonly",
+          "vision_workshop_runtime_status": "readonly",
+          "vision_ai_debug_start": "approval",
+          "vision_calibration_apply": "approval",
+          "vision_calibration_task_create": "approval",
+          "vision_calibration_task_run": "approval",
+          "vision_camera_bringup_flow": "approval",
+          "vision_experiment_create": "approval"
+        }
       }
     },
     "rdk-vision-workshop": {
@@ -16,7 +57,7 @@
       "args": [
         "mcp/server.mjs"
       ],
-      "requestTimeoutMs": 30000,
+      "requestTimeoutMs": 120000,
       "permissions": {
         "default": "deny",
         "tools": {
@@ -28,8 +69,14 @@
           "vision_course_camera": "approval",
           "vision_course_camera_status": "readonly",
           "vision_course_preflight": "readonly",
+          "vision_course_calibration_recompute": "readonly",
+          "vision_course_calibration_demo": "readonly",
+          "vision_course_calibration_status": "readonly",
+          "vision_course_calibration": "approval",
+          "vision_course_isp_example": "readonly",
           "vision_course_isp": "approval",
-          "vision_course_isp_status": "readonly"
+          "vision_course_isp_status": "readonly",
+          "vision_course_detection_status": "readonly"
         }
       }
     }

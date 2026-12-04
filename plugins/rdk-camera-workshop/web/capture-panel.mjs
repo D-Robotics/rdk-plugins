@@ -1,7 +1,8 @@
 const labels={photo:'本轮照片',raw:'Bayer RAW',isp:'ISP 显示图',render:'RAW 重渲染'};
-const descriptions={raw:'传感器采样的灰度预览，可下载原始 Bayer 文件。',isp:'相机经当前 ISP 输出的画面。',render:'使用这组 RAW 和已回读配置重渲染。'};
+const descriptions={raw:'传感器 Bayer 采样的预览，可下载原始文件。',isp:'相机经当前 ISP 输出的画面。',render:'使用这组 RAW 和已回读配置重渲染。'};
 const messages={
-  camera_binding_invalid:'先关联本工位的相机实验。',
+  camera_credential_missing:'已找到相机连接配置，但缺少凭据文件。请在相机插件重新配置相机凭据，再刷新。',
+  camera_binding_invalid:'先关联本组相机实验。',
   camera_capture_busy:'相机正在采集。请先等待当前操作结束。',
   camera_capture_unconfirmed:'相机服务未返回完整回执。先核对实验存档，再决定是否重采。',
   camera_scene_required:'请填写固定场景。',
@@ -23,7 +24,7 @@ const explain=code=>messages[code]??(code?.includes('raw_replay')?'请核对 SDK
   :code?'相机服务未完成此项。技术回执 '+code:'相机服务暂无回执。');
 const unconfirmedCapture=new Set(['camera_capture_unconfirmed','vision_device_transport_failed']);
 
-export function createCapturePanel({key,$,element,button,field,openDialog,notify,getBinding,attach}) {
+export function createCapturePanel({key,$,element,button,field,openDialog,notify,getBinding,canRefresh=()=>true,attach}) {
   let bindingId;
   let capture;
   let note='';
@@ -31,8 +32,8 @@ export function createCapturePanel({key,$,element,button,field,openDialog,notify
   let refreshing=false;
   const previews=new Map();
   const route=(kind,asset,preview=false)=>'/camera/capture/file/'+kind+'?id='+encodeURIComponent(asset.id)+(preview?'&preview=1':'');
-  async function request(path,body) {
-    const headers={'X-Workshop-Session':key,...(body?{'Content-Type':'application/json'}:{})};
+  async function request(path,body,background=false) {
+    const headers={'X-Workshop-Session':key,...(background?{'X-Workshop-Poll':'1'}:{}),...(body?{'Content-Type':'application/json'}:{})};
     const response=await fetch(path,{headers,...(body?{method:'POST',body:JSON.stringify(body)}:{})});
     if(!response.ok) throw new Error(explain((await response.json().catch(()=>({}))).error));
     return response;
@@ -78,21 +79,27 @@ export function createCapturePanel({key,$,element,button,field,openDialog,notify
     render();
   }
   async function poll() {
-    if(!bindingId||refreshing||busy) return;
+    if(!bindingId||!canRefresh()||refreshing||busy||document.hidden) return;
     const id=bindingId;
     refreshing=true;
     try {
-      const value=await(await request('/camera/capture')).json();
-      if(id===bindingId&&!busy) {if(note) {note='';render();}update(value.capture);}
+      const value=await(await request('/camera/capture',undefined,true)).json();
+      if(id===bindingId&&canRefresh()&&!busy&&(value.experimentId===undefined||value.experimentId===id)) {
+        if(note) {note='';render();}
+        update(value.capture);
+      }
     } catch(error) {
-      if(id===bindingId&&!busy&&note!==error.message) {note=error.message;render();}
+      if(id===bindingId&&canRefresh()&&!busy&&note!==error.message) {note=error.message;render();}
     } finally {refreshing=false;}
   }
   function syncBinding() {
     const next=getBinding()?.experimentId??null;
-    if(next===bindingId) return;
-    bindingId=next;note='';
-    update(undefined);render();void poll();
+    const changed=next!==bindingId;
+    if(changed) {
+      bindingId=next;note='';
+      update(undefined);render();
+    }
+    if(bindingId&&canRefresh()&&(changed||!capture)) void poll();
   }
   async function start(action,scene) {
     if(busy||capture?.running) return;
@@ -143,9 +150,10 @@ export function createCapturePanel({key,$,element,button,field,openDialog,notify
     grid.replaceChildren();actions.replaceChildren();
     const active=busy||Boolean(capture?.running);
     const complete=['raw','isp','render'].every(kind=>capture?.assets[kind]);
-    status.textContent=active?'正在采集':complete?'三图已归档':!bindingId?'未关联':'待采集或补齐';
+    const replayNeedsNewRaw=capture?.errors.render==='vision_raw_replay_capture_metadata_required';
+    status.textContent=active?'正在采集':complete?'三图已归档':!bindingId?'未关联':replayNeedsNewRaw?'重渲染需重新采集 RAW':'待采集或补齐';
     status.className='status-tag'+(complete&&!active?' ok':'');
-    help.textContent=note||(capture?.recording?'已取到部分回执，课程记录保存失败。请保留原件。':!bindingId?'先在上方关联本工位相机实验。'
+    help.textContent=note||(capture?.recording?'已取到部分回执，课程记录保存失败。请保留原件。':!bindingId?'先在上方关联本组相机实验。'
       :capture?.scene?'固定场景 · '+capture.scene+'。RAW 与 ISP 分次采集，渲染使用同组 RAW。'
       :'拍一张当前照片，或在固定场景下采集三张基线图。');
     const group=element('div','','capture-cards');
@@ -156,9 +164,9 @@ export function createCapturePanel({key,$,element,button,field,openDialog,notify
     actions.append(button('拍一张照片',()=>start('photo'),'ghost'));
     if(capture?.scene&&!complete) {
       const unconfirmed=['raw','isp','render'].some(kind=>unconfirmedCapture.has(capture.errors[kind]));
-      if(!unconfirmed) actions.append(button('继续补齐三图',()=>start('baseline',capture.scene),'primary'));
-      actions.append(button('重采三图',()=>askScene('retake','重采一组基线'),unconfirmed?'primary':'plain'));
-      if(capture.assets.raw&&!capture.assets.render&&!unconfirmedCapture.has(capture.errors.render)) {
+      if(!unconfirmed&&!replayNeedsNewRaw) actions.append(button('继续补齐三图',()=>start('baseline',capture.scene),'primary'));
+      actions.append(button('重采三图',()=>askScene('retake','重采一组基线'),unconfirmed||replayNeedsNewRaw?'primary':'plain'));
+      if(capture.assets.raw&&!capture.assets.render&&!replayNeedsNewRaw&&!unconfirmedCapture.has(capture.errors.render)) {
         actions.append(button('重试本组渲染',()=>start('render'),'plain'));
       }
     } else actions.append(button(complete?'重采三图':'采集三张基线图',()=>askScene(complete?'retake':'baseline','固定场景并采集'),'primary'));

@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { cameraIdPattern } from './steps.mjs';
-import { learnerOptions, publicLearnerOptions, checkedLearnerValue, singleFieldMatches } from './learner-isp.mjs';
+import {
+  learnerOptions, publicLearnerOptions, checkedLearnerValue, singleFieldMatches,
+  MULTI_TUNE_FIELDS, quantizeControlToHardware, planHardwareIspFromFrame,
+} from './learner-isp.mjs';
+import { analyzeIspImage } from '../web/isp-engine.mjs';
+import { decodeImageAuto, resizeRgb } from './isp-codec.mjs';
 
 const mcpSuffix='/api/ops/vision-workshop/mcp';
 const restSuffix='/api/ops/observability/vision-workshop';
@@ -32,7 +37,8 @@ function readbackDetails(receipt, experiment) {
 
 async function readPrivate(file,limit) {
   if (typeof file!=='string'||!path.isAbsolute(file)) throw new Error('camera_configuration_invalid');
-  const handle=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
+  const resolved=await realpath(file);
+  const handle=await open(resolved,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
   try {
     const stat=await handle.stat();
     if(!stat.isFile()||stat.size>limit||process.platform!=='win32'&&((stat.mode&0o777)!==0o600||stat.uid!==process.getuid())) {
@@ -64,35 +70,43 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
   async function fetchArchive(suffix,{body,limit=maxBytes}={}) {
     let result;
     try {
-      const config=JSON.parse(await readPrivate(configFile,32768));
+      const config=JSON.parse(await readPrivate(configFile,65536));
       const url=new URL(config.url);
       if(url.username||url.password||url.search||url.hash||!url.pathname.endsWith(mcpSuffix)||
           !(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))||
           !['admin','sso'].includes(config.auth?.type)) throw new Error('camera_configuration_invalid');
-      const secret=(await readPrivate(config.auth.credentialFile,16384)).trim();
+      const secret=(await readPrivate(config.auth.credentialFile,16384).catch(error=>{
+        if(error.code==='ENOENT') throw new Error('camera_credential_missing');
+        throw error;
+      })).trim();
       if(!secret||/[\u0000-\u001f\u007f]/u.test(secret)) throw new Error('camera_configuration_invalid');
+      const configuredTimeout=Number.isSafeInteger(config.timeoutMs)&&config.timeoutMs>=1&&config.timeoutMs<=300000?config.timeoutMs:undefined;
       result={url:url.origin+url.pathname.slice(0,-mcpSuffix.length)+restSuffix,
+        timeoutMs:configuredTimeout,
         headers:{[config.auth.type==='admin'?'x-admin-token':'x-rdk-sso-session']:secret}};
     } catch(error) {
+      if(error.message==='camera_credential_missing') throw error;
       throw new Error(error.code==='ENOENT'?'camera_unconfigured':'camera_configuration_invalid');
     }
     let response;
     const headers={...result.headers,...(body===undefined?{}:{'content-type':'application/json','x-rdk-ops-action':'observability'})};
+    const timeoutMs=result.timeoutMs??(body===undefined?15000:120000);
     try { response=await fetch(result.url+suffix,{headers,redirect:'error',
       ...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)}),
-      signal:AbortSignal.timeout(body===undefined?15000:120000)}); }
+      signal:AbortSignal.timeout(timeoutMs)}); }
     catch { throw new Error(body===undefined?'camera_service_unreachable':'camera_capture_unconfirmed'); }
     if(!response.ok) {
       if(response.status===401||response.status===403) {
         await response.body?.cancel();
         throw new Error('camera_auth_required');
       }
-      if(body!==undefined&&response.headers.get('content-type')?.startsWith('application/json')) {
+      if(response.headers.get('content-type')?.startsWith('application/json')) {
         const bytes=await responseBytes(response,256*1024);
         let receipt;
         try {receipt=JSON.parse(bytes.toString('utf8'));} catch {}
+        if(receipt?.error==='quota_exceeded') throw new Error('camera_archive_quota_full');
         if(/^vision_[a-z0-9_]{1,90}$/.test(receipt?.error)) throw new Error(receipt.error);
-        throw new Error('camera_service_error');
+        throw new Error(response.status===404?'camera_archive_missing':'camera_service_error');
       }
       await response.body?.cancel();
       throw new Error(response.status===404?'camera_archive_missing':'camera_service_error');
@@ -112,7 +126,7 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     } catch { throw new Error('camera_response_invalid'); }
   }
   async function list() {
-    const {experiments}=await json('/experiments?view=index&limit=30');
+    const {experiments}=await json('/experiments?view=index&limit=100');
     if(!Array.isArray(experiments)) throw new Error('camera_response_invalid');
     return experiments.filter(exp=>cameraId.test(exp?.id)&&typeof exp.title==='string').map(exp=>({id:exp.id,title:exp.title,sensorModel:exp.sensorModel,updatedAt:exp.updatedAt}));
   }
@@ -216,7 +230,9 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     // able to complete using the SDK getter returned by restore_tuning.
     const ordinary=async operation=>{
       try { return await operation(); }
-      catch (error) { if(error.message!=='vision_device_history_capacity') throw error; }
+      catch (error) {
+        if(!['vision_device_history_capacity','vision_device_archive_capacity'].includes(error.message)) throw error;
+      }
     };
     const probe=await ordinary(()=>device(experiment,'probe',{}));
     const facts=probe?.result?.facts;
@@ -272,14 +288,22 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     if(result.evidence?.writeOutcome==='unconfirmed') throw new Error('camera_recovery_required');
     return result.controls;
   }
+  async function ensureStreaming(experiment) {
+    try {
+      const {result}=await device(experiment,'pipeline_validate',{});
+      if(result.passed!==true) throw new Error('camera_isp_stream_required');
+    } catch(error) {
+      if(error.message==='vision_device_checks_failed') throw new Error('camera_isp_stream_required');
+      throw error;
+    }
+  }
   async function learnerSetup(binding,original) {
     const experiment=await experimentArchive(binding);
     if(experiment.targetId!==original.adapterId||experiment.baseline?.id!==original.baselineId||
         experiment.baseline.hash!==original.hash) throw new Error('camera_isp_snapshot_changed');
     // The X5 probe creates a new SDK snapshot while streaming. Use the
     // current-frame check so validation preserves the saved tuning anchor.
-    const {result}=await device(experiment,'pipeline_validate',{});
-    if(result.passed!==true) throw new Error('camera_isp_stream_required');
+    await ensureStreaming(experiment);
     const beforeReadback=await ispReadback(experiment);
     if(beforeReadback.hash!==original.hash) throw new Error('camera_isp_snapshot_changed');
     const controls=await controlsReadback(experiment);
@@ -316,7 +340,7 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     onPhase('learner_apply',undefined,true);
     const {result,deviceRun}=await (candidate
       ? device(experiment,'apply_tuning',{candidateId:candidate.id})
-      : device(experiment,'controls_set',{values:{[option.id]:value}}));
+      : device(experiment,'controls_set',{values:{[option.id]:normalized}}));
     onPhase('learner_verify',{writeReceipt:deviceRun.id});
     const afterReadback=await ispReadback(experiment);
     if(candidate&&(result.appliedHash!==candidate.hash||result.readbackHash!==candidate.hash||afterReadback.hash!==candidate.hash)||
@@ -338,9 +362,8 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
         experiment.baseline?.id!==original.baselineId||experiment.baseline.hash!==original.hash) {
       throw new Error('camera_isp_snapshot_changed');
     }
-    const {result}=await device(experiment,'probe',{});
-    if(result.facts?.cleanupRequired===true||result.facts?.writeOutcome==='unconfirmed') throw new Error('camera_recovery_required');
-    if(result.facts?.streaming!==true) throw new Error('camera_isp_stream_required');
+    // Use pipeline_validate instead of probe so X5 does not rotate snapshotId while streaming.
+    await ensureStreaming(experiment);
     if((await ispReadback(experiment)).hash!==original.hash) throw new Error('camera_isp_snapshot_changed');
     const readControls=()=>controlsReadback(experiment);
     const controls=await readControls();
@@ -365,7 +388,7 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     }
     const line=time.nativeLinePeriodUs;
     const lines=Math.max(Math.ceil(time.min/line-1e-5),Math.round(time.value/line/2));
-    const targetUs=Math.fround(lines*line/1e6)*1e6;
+    const targetUs=Math.fround(Math.fround(line/1e6)*lines)*1e6;
     if(targetUs<time.min||targetUs>time.max||targetUs>=time.value) throw new Error('camera_exposure_no_room');
     const verifyExposure=(readback,expectedUs)=>{
       const exposure=readback.config.modules?.exposure;
@@ -396,7 +419,7 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
         BigInt(after.sdkTimestampNs)<=BigInt(before.sdkTimestampNs)) throw new Error('camera_exposure_freshness_failed');
     onPhase('exposure_verify',{after,afterReadback,afterUs:targetUs});
   }
-  async function gammaTrial(binding,original,goal,onPhase) {
+  async function prepareGamma(binding,original,goal,onPhase) {
     const experiment=await experimentArchive(binding);
     if(experiment.targetId!==original.adapterId||experiment.baseline?.id!==original.baselineId||
         experiment.baseline.hash!==original.hash) {
@@ -408,8 +431,19 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     const before=await capture(binding,'isp',{scene:'课堂 Gamma 对照 · 原始'});
     if(before.tuningHash!==original.hash||!before.sdkTimestampNs) throw new Error('camera_isp_readback_invalid');
     onPhase('gamma_plan',{before});
-    const {candidate}=await json('/experiments/'+experiment.id+'/candidates',
-      {body:{frameIds:[before.id],goal:'课程 Gamma 单次对照，只允许修改 Gamma 曲线，不切换模式。观察目标：'+goal}});
+    let candidate;
+    let localFallback=false;
+    try {
+      ({candidate}=await json('/experiments/'+experiment.id+'/candidates',
+        {body:{frameIds:[before.id],goal:'课程 Gamma 单次对照，只允许修改 Gamma 曲线，不切换模式。观察目标：'+goal}}));
+    } catch(error) {
+      if(error.message!=='vision_model_disabled') throw error;
+      const capabilities=await json('/capabilities');
+      if(capabilities.classroomGammaCandidate!==true) throw error;
+      localFallback=true;
+      ({candidate}=await json('/experiments/'+experiment.id+'/classroom-gamma-candidate',
+        {body:{baselineId:original.baselineId,baselineHash:original.hash,frameId:before.id,goal}}));
+    }
     const mode=original.config.modules?.gamma?.mode;
     const field=mode===0?'auto_attr.curve':mode===1?'manual_attr.curve':undefined;
     const stripCurve=config=>{
@@ -417,8 +451,9 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
       const {[field]:_curve,...settings}=gamma??{};
       return {...config,modules:{...otherModules,gamma:settings}};
     };
+    const validSource=localFallback?candidate?.source==='manual':candidate?.source==='model';
     if(!field||!Array.isArray(candidate?.tuning?.modules?.gamma?.[field])||
-        candidate?.source!=='model'||!cameraId.test(candidate.id)||candidate.baselineHash!==original.hash||
+        !validSource||!cameraId.test(candidate.id)||candidate.baselineHash!==original.hash||
         candidate.baselineId!==original.baselineId||!candidate.frameIds?.includes(before.id)||
         !hash.test(candidate.hash)||!record(candidate.tuning)||sha256(JSON.stringify(candidate.tuning))!==candidate.hash||
         candidate.hash===original.hash||!Array.isArray(candidate.patches)||!candidate.patches.length||
@@ -426,10 +461,34 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
         JSON.stringify(stripCurve(candidate.tuning))!==JSON.stringify(stripCurve(original.config))) {
       throw new Error('camera_gamma_candidate_rejected');
     }
-    if((await ispReadback(experiment)).hash!==original.hash) throw new Error('camera_isp_snapshot_changed');
-    onPhase('gamma_apply',{before,candidateId:candidate.id},true);
-    const result=await applyGammaFrame(binding,experiment,candidate,before.sdkTimestampNs,()=>onPhase('gamma_verify'));
-    return {before,beforeReadback,...result,candidateId:candidate.id};
+    const beforeCurve=original.config.modules.gamma[field].slice(0,64);
+    const curve=candidate.tuning.modules.gamma[field].slice(0,64);
+    if([beforeCurve,curve].some(nodes=>nodes.length!==64||nodes.some(n=>!Number.isInteger(n)||n<0||n>1023))) {
+      throw new Error('camera_gamma_candidate_rejected');
+    }
+    const model=localFallback?'bounded-gamma-local':(typeof candidate.model==='string'?candidate.model.replace(/[\u0000-\u001f\u007f]/gu,' ').trim().slice(0,100):undefined);
+    const reasons=[...new Set(candidate.patches.map(patch=>typeof patch.reason==='string'?
+      patch.reason.replace(/[\u0000-\u001f\u007f]/gu,' ').trim().slice(0,220):'').filter(Boolean))].slice(0,3);
+    return {before,candidateId:candidate.id,hash:candidate.hash,baselineHash:original.hash,
+      ...(model?{model}:{}),reasons,beforeCurve,curve};
+  }
+  async function applyPreparedGamma(binding,original,proposal,onPhase) {
+    const experiment=await experimentArchive(binding);
+    const beforeReadback=await ispReadback(experiment);
+    if(experiment.targetId!==original.adapterId||experiment.baseline?.id!==original.baselineId||
+        experiment.baseline.hash!==original.hash||beforeReadback.hash!==original.hash||
+        proposal.baselineHash!==original.hash||proposal.before.tuningHash!==original.hash) {
+      throw new Error('camera_isp_snapshot_changed');
+    }
+    onPhase('gamma_apply',{before:proposal.before,candidateId:proposal.candidateId},true);
+    const result=await applyGammaFrame(binding,experiment,{id:proposal.candidateId,hash:proposal.hash},
+      proposal.before.sdkTimestampNs,()=>onPhase('gamma_verify'));
+    return {before:proposal.before,beforeReadback,...result,candidateId:proposal.candidateId};
+  }
+  async function gammaTrial(binding,original,goal,onPhase) {
+    const proposal=await prepareGamma(binding,original,goal,onPhase);
+    const result=await applyPreparedGamma(binding,original,proposal,onPhase);
+    return {...result,proposal};
   }
   async function confirmIsp(binding,original,expectedHash) {
     const experiment=await experimentArchive(binding);
@@ -461,7 +520,8 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
     if(!experiment.targetId) throw new Error('vision_device_adapter_required');
     let readbackHash;
     if(kind==='render') {
-      const readback=await device(experiment,'tuning_get',{});
+      // tuning_export reads current ISP hash without rotating X5 snapshotId or overwriting experiment.baseline.
+      const readback=await device(experiment,'tuning_export',{});
       readbackHash=readback.result?.readbackHash;
       if(!hash.test(readbackHash)) throw new Error('camera_response_invalid');
     }
@@ -543,5 +603,179 @@ export function createCameraSource(configFile=process.env.RDK_CAMERA_WORKSHOP_CO
       report(layer,{status:'blocked',code});
     }
   }
-  return {list,inspect,frame,capture,captureFile,preflight,saveOriginalIsp,restoreOriginalIsp,exposureTrial,gammaTrial,reloadGamma,confirmIsp,getLearnerOptions,learnerTrial};
+  async function calibration(binding, action, input, taskId) {
+    if(!cameraId.test(binding?.experimentId)) throw new Error('camera_binding_invalid');
+    const root='/experiments/'+binding.experimentId+'/calibration';
+    if(action==='overview') {
+      const [experiment,engines,assets,tasks]=await Promise.all([
+        experimentArchive(binding),json(root+'/engines'),json(root+'/assets'),json(root+'/tasks'),
+      ]);
+      if(!Array.isArray(engines.engines)||!Array.isArray(assets.assets)||
+          !Array.isArray(tasks.tasks)||!Array.isArray(experiment.samples)) throw new Error('camera_response_invalid');
+      return {
+        engines:engines.engines,tasks:tasks.tasks,assets:assets.assets,
+        samples:experiment.samples.map(({id,source,metadata,hash})=>({id,source,metadata,hash})),
+        frames:experiment.cameraFrames.map(({id,scene,width,height,hash})=>({id,scene,width,height,hash})),
+      };
+    }
+    if(action==='create') return json(root+'/tasks',{body:input});
+    if(action==='import_measurement') return json(root+'/assets',{body:{measurement:input}});
+    if(!cameraId.test(taskId)) throw new Error('camera_calibration_invalid');
+    const task=root+'/tasks/'+taskId;
+    if(action==='task') return json(task);
+    if(action==='run') return json(task+'/run',{body:{}});
+    if(action==='result') return json(task+'/result');
+    if(action==='apply_plan') return json(task+'/apply-plan');
+    throw new Error('camera_calibration_invalid');
+  }
+  async function analyzeArchivedFrame(binding, asset) {
+    try {
+      const file = await captureFile(binding, 'isp', asset);
+      const dec = decodeImageAuto(file.bytes);
+      const small = resizeRgb(dec.data, dec.width, dec.height, 480);
+      return analyzeIspImage(small.data, small.width, small.height, 3);
+    } catch {
+      return null;
+    }
+  }
+  async function autoPlanHardwareIsp(binding, original, goal = '') {
+    const experiment = await experimentArchive(binding);
+    if (experiment.targetId !== original.adapterId || experiment.baseline?.id !== original.baselineId ||
+        experiment.baseline.hash !== original.hash) throw new Error('camera_isp_snapshot_changed');
+    await ensureStreaming(experiment);
+    const readback = await ispReadback(experiment);
+    const controls = await controlsReadback(experiment);
+    const frameAsset = await capture(binding, 'isp', { scene: 'AI 自主硬件 ISP 诊断采样' });
+    const metrics = await analyzeArchivedFrame(binding, frameAsset);
+    if (!metrics) throw new Error('camera_isp_analysis_unavailable');
+    const plan = planHardwareIspFromFrame(metrics, controls, goal);
+    const currentSnapshot = {};
+    for (const k of ['autoExposure', 'autoWhiteBalance', ...MULTI_TUNE_FIELDS]) {
+      if (controls[k] && controls[k].value !== undefined) {
+        currentSnapshot[k] = {
+          value: controls[k].value,
+          ...(Number.isFinite(controls[k].min) ? { min: controls[k].min, max: controls[k].max } : {}),
+          writable: controls[k].writable !== false,
+        };
+      }
+    }
+    return {
+      frame: frameAsset,
+      readback,
+      goal: goal || undefined,
+      metrics,
+      currentControls: currentSnapshot,
+      ...plan,
+      plannedAt: new Date().toISOString(),
+    };
+  }
+  async function multiHardwareTrial(binding, original, { values, goal, reason }, onPhase) {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) {
+      throw new Error('camera_isp_action_invalid');
+    }
+    const requestedEntries = Object.entries(values).filter(([, v]) => typeof v === 'number' && Number.isFinite(v));
+    if (!requestedEntries.length || requestedEntries.some(([k]) => !MULTI_TUNE_FIELDS.includes(k))) {
+      throw new Error('camera_isp_action_invalid');
+    }
+    const experiment = await experimentArchive(binding);
+    if (experiment.targetId !== original.adapterId || experiment.baseline?.id !== original.baselineId ||
+        experiment.baseline.hash !== original.hash) throw new Error('camera_isp_snapshot_changed');
+    await ensureStreaming(experiment);
+
+    const beforeReadback = await ispReadback(experiment);
+    let controls = await controlsReadback(experiment);
+    const beforeControls = {};
+    for (const [k] of requestedEntries) {
+      if (controls[k] !== undefined) beforeControls[k] = controls[k].value;
+    }
+
+    onPhase('multi_before');
+    const before = await capture(binding, 'isp', { scene: 'AI 联调真机 ISP · 调前' });
+    if (before.tuningHash !== beforeReadback.hash || !before.sdkTimestampNs) {
+      throw new Error('camera_isp_readback_invalid');
+    }
+    const beforeMetrics = await analyzeArchivedFrame(binding, before);
+
+    // Prepare manual AE / AWB automatically if required by requested controls
+    const modePatch = {};
+    const needManualAe = requestedEntries.some(([k]) => k === 'exposureUs' || k === 'gain');
+    const needManualAwb = requestedEntries.some(([k]) => k === 'redGain' || k === 'blueGain');
+    if (needManualAe && controls.autoExposure?.value === true) {
+      if (controls.autoExposure.writable === false) throw new Error('camera_exposure_unavailable');
+      modePatch.autoExposure = false;
+    }
+    if (needManualAwb && controls.autoWhiteBalance?.value === true) {
+      if (controls.autoWhiteBalance.writable === false) throw new Error('camera_awb_unavailable');
+      modePatch.autoWhiteBalance = false;
+    }
+
+    onPhase('multi_apply', {
+      kind: 'multi',
+      label: '多参数硬件联调 (' + requestedEntries.map(([k]) => k).join('+') + ')',
+      before,
+      beforeReadback,
+      beforeValues: beforeControls,
+      requestedValues: Object.fromEntries(requestedEntries),
+      ...(beforeMetrics ? { beforeMetrics } : {}),
+      ...(goal ? { goal } : {}),
+      ...(reason ? { reason } : {}),
+    }, true);
+
+    const modeReceipts = [];
+    if (Object.keys(modePatch).length > 0) {
+      const { deviceRun } = await device(experiment, 'controls_set', { values: modePatch });
+      modeReceipts.push(deviceRun.id);
+      controls = await controlsReadback(experiment);
+    }
+
+    // Hardware-quantize every requested field against fresh manual control limits
+    const quantized = {};
+    for (const [k, rawVal] of requestedEntries) {
+      const row = controls[k];
+      if (!row || row.writable === false) throw new Error('camera_learner_control_unavailable');
+      quantized[k] = quantizeControlToHardware(row, rawVal);
+    }
+
+    const { deviceRun } = await device(experiment, 'controls_set', { values: quantized });
+    onPhase('multi_verify', { writeReceipt: deviceRun.id, modeReceipts, appliedValues: quantized });
+
+    const afterReadback = await ispReadback(experiment);
+    const afterControls = await controlsReadback(experiment);
+    const verifiedValues = {};
+    for (const [k, targetVal] of Object.entries(quantized)) {
+      const actual = afterControls[k]?.value;
+      if (!Number.isFinite(actual) || Math.abs(actual - targetVal) > Math.max(1e-3, Math.abs(targetVal) * 0.03)) {
+        throw new Error('camera_learner_readback_mismatch');
+      }
+      verifiedValues[k] = actual;
+    }
+
+    onPhase('multi_verify', { afterReadback, afterValues: verifiedValues });
+    const after = await capture(binding, 'isp', { scene: 'AI 联调真机 ISP · 调后' });
+    if (after.tuningHash !== afterReadback.hash || !after.sdkTimestampNs ||
+        BigInt(after.sdkTimestampNs) <= BigInt(before.sdkTimestampNs)) {
+      throw new Error('camera_learner_freshness_failed');
+    }
+    const afterMetrics = await analyzeArchivedFrame(binding, after);
+    onPhase('multi_saved', {
+      after,
+      ...(afterMetrics ? { afterMetrics } : {}),
+      ...(beforeMetrics && afterMetrics ? {
+        metricsDelta: {
+          meanLuma: Number((afterMetrics.meanLuma - beforeMetrics.meanLuma).toFixed(2)),
+          darkPct: Number((afterMetrics.darkPct - beforeMetrics.darkPct).toFixed(2)),
+          clipPct: Number((afterMetrics.clipPct - beforeMetrics.clipPct).toFixed(2)),
+          meanSat: Number((afterMetrics.meanSat - beforeMetrics.meanSat).toFixed(2)),
+          edgeSharpness: Number((afterMetrics.edgeSharpness - beforeMetrics.edgeSharpness).toFixed(2)),
+          wbCastIndex: Number((afterMetrics.wbCastIndex - beforeMetrics.wbCastIndex).toFixed(1)),
+        },
+      } : {}),
+    });
+  }
+  return {
+    calibration,list,inspect,frame,capture,captureFile,preflight,
+    saveOriginalIsp,restoreOriginalIsp,exposureTrial,gammaTrial,
+    prepareGamma,applyPreparedGamma,reloadGamma,confirmIsp,
+    getLearnerOptions,learnerTrial,autoPlanHardwareIsp,multiHardwareTrial,
+  };
 }

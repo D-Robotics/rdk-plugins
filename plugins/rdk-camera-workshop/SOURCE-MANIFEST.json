@@ -1,52 +1,58 @@
 {
-  "version": "1.5.7",
-  "cameraBaseVersion": "1.3.0",
-  "courseVersion": "0.7.8",
+  "version": "1.5.13",
+  "variant": "studio",
+  "cameraSourceVersion": "1.2.0",
+  "courseSourceVersion": "0.8.1",
   "files": [
     {
       "path": ".mcp.json",
-      "bytes": 953,
-      "sha256": "c179a20edffc1031c5c9ea169176d4f252d82ddda9f436a686fd36696f2d6ede"
-    },
-    {
-      "path": "README.md",
-      "bytes": 3114,
-      "sha256": "65156a52a4559f8b939b7eceb1c07491bff06bb2d01f52e2e981b791c5f45088"
-    },
-    {
-      "path": "WORKSHOP.md",
-      "bytes": 6535,
-      "sha256": "ea8b858945248d3a9c17daff1be4c2d4b62cb04995350b269b605767d0b29018"
+      "bytes": 3226,
+      "sha256": "1f80c8f7ccc322c834c85bd90a65cd24343e99a1b4c6de15e49e9b8901be8308"
     },
     {
       "path": "device/README.md",
-      "bytes": 3189,
-      "sha256": "c32be12e8f90b5f8ba316c55b660bf287b466f3907415e6d23fc6ae90336760d"
+      "bytes": 6120,
+      "sha256": "28d4bfe283b829677834f19e66385426d2c6afaf37ae184c1f3319e43d004a0f"
     },
     {
       "path": "device/x5-course-detect.py",
-      "bytes": 16503,
-      "sha256": "0e6ba28ad381b185cf355cd97503dcc4e84f65be6c3849d36314258d60399715"
+      "bytes": 22098,
+      "sha256": "114adcb22ab5193b620f29151e72d18f54a771bfc61504a6393634314c9b6334"
+    },
+    {
+      "path": "device/x5-station-bridge.py",
+      "bytes": 8932,
+      "sha256": "d24baedd40eeaf65fcf63664df9ff3915b3c9086a57a0235f0084457ca8730c0"
+    },
+    {
+      "path": "mcp/board-launcher.mjs",
+      "bytes": 8257,
+      "sha256": "fb11e2d5f87631867abc906fa51882fbf7f29b923f29d2ac13654bb7483a6066"
     },
     {
       "path": "mcp/bridge.mjs",
-      "bytes": 20945,
-      "sha256": "21f3992572ae522b901f92d0dba746037b93c1a04ae7e342642d8d180a9a7286"
+      "bytes": 51854,
+      "sha256": "39acdbb39d91d81db4ecb323de61680f9ab5d6e61f86a58e4a62b4b592233808"
+    },
+    {
+      "path": "mcp/calibration-chat.mjs",
+      "bytes": 13441,
+      "sha256": "3d54e3d698dc8e0421ee2d1d739e7ac3e7b4ef2e44d5b61dddd52bd64479a45f"
+    },
+    {
+      "path": "mcp/calibration-visual.mjs",
+      "bytes": 11372,
+      "sha256": "f64b97c0043e58103b8c664e079a68801b34820c0eb5967fd9149c545b8b2cc6"
     },
     {
       "path": "mcp/camera-source.mjs",
-      "bytes": 34915,
-      "sha256": "323c26468b00b1fb214be8aa165a3c3d5e901d2108695588b9f4b6c05a65db42"
+      "bytes": 46572,
+      "sha256": "23b470c5f0c58c3eb23bfa1aaee8bc5a178cad7bd55c42981955bb9d9c5cc7c7"
     },
     {
       "path": "mcp/course-evidence.mjs",
-      "bytes": 11581,
-      "sha256": "77a248cb87adeb3a1f23fc87441989d447086d85cb110f1867ee60f9719b19a3"
-    },
-    {
-      "path": "mcp/course-server.mjs",
-      "bytes": 3302,
-      "sha256": "c924c272744c460194ea1fd1b29a3ecd09b00cc1fe83a2c1fdb8172b2eca50e2"
+      "bytes": 17471,
+      "sha256": "c330d8283ab498dd9758141072883af331381077cff4387c795a5fd0b7ab3a1d"
     },
     {
       "path": "mcp/course.mjs",
@@ -54,69 +60,79 @@
       "sha256": "eb535520727bc623cb07ee57677cdf9202573a086eda5a8dc166e7f624decb73"
     },
     {
-      "path": "mcp/entrypoint.mjs",
-      "bytes": 442,
-      "sha256": "6f2a1f1c0bbc834f88393e2c5fc14ce42ae0266ddf5aeb8c610ed6d5f709ff80"
+      "path": "mcp/guide.mjs",
+      "bytes": 22159,
+      "sha256": "71643d78595a295e5e273d9599320e50ad6ea21bd1556d86bda4af11b099610e"
     },
     {
-      "path": "mcp/guide.mjs",
-      "bytes": 19269,
-      "sha256": "e0bc18cfbf77b0fc5e338e95e4f8781668a23d47d79f80689d02d8a5b2b7de54"
+      "path": "mcp/isp-codec.mjs",
+      "bytes": 33007,
+      "sha256": "80ac7d2cace17eea20b5a093cb31c09a2c31af5ea6a2ac1eedad425e67abc4bc"
+    },
+    {
+      "path": "mcp/isp-example.mjs",
+      "bytes": 31059,
+      "sha256": "f38272bfa4bd3f6b74c6313c46c9924568ed84c1e99972e30e76238183bcfaeb"
     },
     {
       "path": "mcp/learner-isp.mjs",
-      "bytes": 4500,
-      "sha256": "796655530fc444768e5f361a0e5b7fa92ee716e65c608119538b5e671c2ef467"
+      "bytes": 15361,
+      "sha256": "82af3475330a71dd0f7d87afc219765330713695bd12831859d7c39841e489bb"
     },
     {
       "path": "mcp/robogo.mjs",
-      "bytes": 12286,
-      "sha256": "1f8e187ed5962de5e9342527a1a9b30c22a0dce290b4e7b26f6067241ab108dc"
+      "bytes": 13011,
+      "sha256": "d34c039684c015740e7e860ace6ede8341e1d8b5b0301579219d691f540d6d7d"
     },
     {
       "path": "mcp/server.mjs",
-      "bytes": 9329,
-      "sha256": "b3402a7554006863b5363e8214fded7d05d026e5715fda7fe24a737ec95dd2a9"
+      "bytes": 24421,
+      "sha256": "44fc103c8aea6d54c56ba98277fc487690d7e4c1ebfc2e3b2e7019d4478122ae"
     },
     {
       "path": "mcp/setup.mjs",
-      "bytes": 9766,
-      "sha256": "d1ec2b34b2caabc37236031d5c82781a994ccc81acd1035b4010549665fe0a79"
+      "bytes": 11542,
+      "sha256": "85c7b3c650c899a9bfa70d9f8412ec5b65b041ffea2a9bcb5356c61b0208fbee"
     },
     {
       "path": "mcp/steps.mjs",
-      "bytes": 11195,
-      "sha256": "3d9ef481a1dfc76730aabf1ccf8fa26927071a55a0cc5b8126108aad52b66234"
+      "bytes": 11113,
+      "sha256": "bfe2f673c0bf524ab7d9365366b62d5a4a560511de7c6d33f0ff8b746284f6c9"
     },
     {
       "path": "mcp/studio-config.mjs",
-      "bytes": 1221,
-      "sha256": "97af94689d072de87ca3788143936a7af12f0fb79a3e969df7276e3da25b76c3"
+      "bytes": 1591,
+      "sha256": "283737e07e0cfc327fc4604accbd15a3f07bcf5f6b462c9e42ef14291b8dfbd8"
+    },
+    {
+      "path": "mcp/upstream-calibration.mjs",
+      "bytes": 2156,
+      "sha256": "4e13e39ffff70a1363fe982056abdc6571ac38eaa886310e6d787e597126a6d8"
     },
     {
       "path": "mcp/workbench-session.mjs",
-      "bytes": 5684,
-      "sha256": "54c72b1a4a0982a5ee38a03e205426771250eb4a986e0f1ac104fd6f88dc01c8"
+      "bytes": 23968,
+      "sha256": "3396aa6e8ad689219ea98ca4e85dbd426d80bd13da00e70a76447f0f03531070"
     },
     {
       "path": "mcp/workbench-state.mjs",
-      "bytes": 908,
-      "sha256": "1f31ae11b96e296d75f18e52343c7b715679b53b08bde5df294f5b8940b7e6f3"
+      "bytes": 1092,
+      "sha256": "6cdd04b976d94f40e6d54ef9bcd0959f69caa5df7ed9ee30e3d88abcbb93a71c"
     },
     {
       "path": "mcp/workbench.mjs",
-      "bytes": 48128,
-      "sha256": "14ff3af8d1fff7482e073073d25fc0e57fad516e8a3c0c16b5ddccc22645d7cd"
+      "bytes": 92530,
+      "sha256": "b94bdc9a994c598c7da2269e9e379b5bff9871f129b33396b8547d5b40c0c88a"
     },
     {
       "path": "plugin.json",
-      "bytes": 613,
-      "sha256": "edfa56ad1ed0bc80ff46dd590e03448b7abd33446c303b55111160cf37dc87af"
+      "bytes": 710,
+      "sha256": "4990b0897d2cf114c3b85c407695d3e955167db3751e8b67d3c465b863b727f7"
     },
     {
-      "path": "skills/rdk-camera-workshop/SKILL.md",
-      "bytes": 20153,
-      "sha256": "a5aa5ebdab0ac34f725754c53a7e213770f6468fa232481fb5063dcd77e78494"
+      "path": "README.md",
+      "bytes": 664,
+      "sha256": "b9c99d2bc02c63f8368f3fde05d01f033575d092ecfe6a0d4544c85bef2bb102"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
@@ -130,8 +146,13 @@
     },
     {
       "path": "skills/rdk-camera-workshop/references/imx415-compatibility-and-recovery.md",
-      "bytes": 85776,
-      "sha256": "53b2760e6e3ce27362d9af3c2926f9dfed212f0a2fa52ae4002fdaaab1d95dff"
+      "bytes": 87650,
+      "sha256": "c8fab6c2d139e34deab52f9b5764693305b0660610cf53ea51c3faff87e90ebc"
+    },
+    {
+      "path": "skills/rdk-camera-workshop/references/ispstudio-calibration.md",
+      "bytes": 17165,
+      "sha256": "d929f8b4f64d627fb57f97875faa3095f98d4ff3f3b2fea34b09227564455959"
     },
     {
       "path": "skills/rdk-camera-workshop/references/new-sensor-ai-workflow.md",
@@ -140,8 +161,8 @@
     },
     {
       "path": "skills/rdk-camera-workshop/references/systematic-isp-search.md",
-      "bytes": 88324,
-      "sha256": "90ab63b7068cca49c029520b1f9c7e162116c5626d58c3ae599ccc12a3bba126"
+      "bytes": 89824,
+      "sha256": "2e8e767f599e2fbf9bc5419cb2e8d6b4a12ecc470a0eae14b88249cbefa780d7"
     },
     {
       "path": "skills/rdk-camera-workshop/scripts/continuous_frame_pump.py",
@@ -209,19 +230,24 @@
       "sha256": "d3997954d50c661d96e90c7b420cd2197d907427993d0cc9912fe67a07873bda"
     },
     {
-      "path": "skills/rdk-vision-workshop/SKILL.md",
-      "bytes": 4661,
-      "sha256": "f18367d7e3fb509d107f627e92925cd1918783a87d0c50a7d7397a949e4aedfd"
+      "path": "skills/rdk-camera-workshop/SKILL.md",
+      "bytes": 16033,
+      "sha256": "7414fd911453633c665ac54b2015d163844f3930ab92652b3c4ef7f8aded3660"
     },
     {
       "path": "skills/rdk-vision-workshop/assets/course-plan.json",
-      "bytes": 3688,
-      "sha256": "f8aeb967b75dffe62b54075f145d106486a9c42f8bbfb70263084a54da2543b1"
+      "bytes": 3690,
+      "sha256": "b2fe930ce017124378b4ef707fee71d0f779e4f4ad892c8bd82f32f04759ffd2"
+    },
+    {
+      "path": "skills/rdk-vision-workshop/assets/ddc-2026-12-06.json",
+      "bytes": 3939,
+      "sha256": "90c84414d6a8f6a824369823e9ac6dcb05650c0b87ecafff7b8002ec63df37de"
     },
     {
       "path": "skills/rdk-vision-workshop/references/course-runbook.md",
-      "bytes": 2774,
-      "sha256": "6053a88d1382c433c89a98e3d4604205e6ef3ad3cf4b70dbc97e29ac671b7482"
+      "bytes": 2814,
+      "sha256": "100441b4badf78b3f795e9a82f1a728fcb65fbe085428189288c9f4b23d9751d"
     },
     {
       "path": "skills/rdk-vision-workshop/references/tuning-handoff.md",
@@ -229,64 +255,149 @@
       "sha256": "9af5f4243be8f6f1d15db73cb06fc6453226dd407d204b989cc873f8caa5587c"
     },
     {
+      "path": "skills/rdk-vision-workshop/SKILL.md",
+      "bytes": 16715,
+      "sha256": "3c83506d5856a75d7f96827fd4360c8664ef4dbcadfd8e62c75fff681505ceb2"
+    },
+    {
       "path": "web/app.mjs",
-      "bytes": 51015,
-      "sha256": "e701e70c67cef60f116700f728c9fef2a340ef3d0be10e6613cdb82294200872"
+      "bytes": 114902,
+      "sha256": "28728283b5e9cfd81b450c1944e7aed91797448a2a5b87198042df5625246d3a"
     },
     {
       "path": "web/board-panel.mjs",
-      "bytes": 14315,
-      "sha256": "84151b69d794287d552f0bc95a36e89bbedf1912d4538ac5d81625700f4930e0"
+      "bytes": 30640,
+      "sha256": "5d5f6e68050dd8253f634e5da04ed0fd3d31ca0f3dd1e4657b9e8ceb48a767f7"
+    },
+    {
+      "path": "web/calibration-demo/exercise.json",
+      "bytes": 455,
+      "sha256": "608abdd29fc0326d9a7754394f33222f75194eac9878ac4f7c53685c4af6433e"
+    },
+    {
+      "path": "web/calibration-demo/flat-after.png",
+      "bytes": 605,
+      "sha256": "b610b86008de30547f221da55b5b837bb74de44aee6f92f3e7658415d8319332"
+    },
+    {
+      "path": "web/calibration-demo/flat-before.png",
+      "bytes": 1132,
+      "sha256": "164ac29e1ae6a5888ac8c797ff4f3565e2c1fa2ef8382f7d5489251b0cadbe36"
+    },
+    {
+      "path": "web/calibration-demo/preview.png",
+      "bytes": 2600,
+      "sha256": "361583151e68d274ddd86244e3e01128d3f950c0a3a61f7a810b075d903947a2"
+    },
+    {
+      "path": "web/calibration-demo/result.json",
+      "bytes": 1241,
+      "sha256": "a3e8bdc05555a0c23ce06cc6e4a550fcc636641791858bfefc0915300d997fe4"
+    },
+    {
+      "path": "web/calibration-demo/static-calibrations.json",
+      "bytes": 221920,
+      "sha256": "deeee2a8f6f5e24c302eeb451cccbd8012c63229b356bf7c05d375532375e700"
+    },
+    {
+      "path": "web/calibration-exercise.mjs",
+      "bytes": 12999,
+      "sha256": "aee486acc3b854b412ac7f08325e8825a44c981319164944e39e4a343b452655"
+    },
+    {
+      "path": "web/calibration-panel.mjs",
+      "bytes": 54187,
+      "sha256": "0187b9f79df372f67892ca446753c5f5536c6bbf306f8fac82f4756836ded377"
     },
     {
       "path": "web/camera-panel.mjs",
-      "bytes": 9483,
-      "sha256": "26265f23ff56d155f1f8574ca990bee592703a76c890e4bc26d4e2ec80d679de"
+      "bytes": 10039,
+      "sha256": "6061472d8d751c778d79313bb184dac878d9e7a0dff31d0c2f54735d15cda09c"
     },
     {
       "path": "web/capture-panel.mjs",
-      "bytes": 10654,
-      "sha256": "d29ecc6e03dbec59977ca47c122b385e6d18d204237402845a96c07d5f743620"
+      "bytes": 11314,
+      "sha256": "f8071f420e335ee78eea45b489f55753593598aa5e96ce49f89cd14fdde89b58"
+    },
+    {
+      "path": "web/image-compare.mjs",
+      "bytes": 24642,
+      "sha256": "c6cdf29b65df57eb691aa27f355b03269fa13adb6819bc5a1bba4634ac145941"
     },
     {
       "path": "web/index.html",
-      "bytes": 10652,
-      "sha256": "716e32269e8231fb5bae494f1347c50f28ab7462f5fb23b459f7448e30ff6740"
+      "bytes": 39186,
+      "sha256": "a3751c29bffb057e84e61f5f01ddd2f0f32e2924ea1f1069b08f8a2a132a9641"
+    },
+    {
+      "path": "web/isp-demo.mjs",
+      "bytes": 2011,
+      "sha256": "395120ff36884c078fd529bbcd03bcb8dd185adaf8ce9766ccaf27ba31c63e07"
+    },
+    {
+      "path": "web/isp-demo/brightness-after.jpg",
+      "bytes": 57671,
+      "sha256": "6058cba14031c8199ed17278255a8ecf0ea2356a2d19b4f87a05c1e442bd5d2d"
+    },
+    {
+      "path": "web/isp-demo/brightness-before.jpg",
+      "bytes": 61456,
+      "sha256": "3e52c68df60bf511aa5cfdaea01073fca491c63214c54d2b389d87b10da12214"
     },
     {
       "path": "web/isp-demo/contrast-after.jpg",
-      "bytes": 71623,
-      "sha256": "5ffa615224277a31145ce79017ea32a6ca522259d6dc0efa01f41090ecf95342"
+      "bytes": 43470,
+      "sha256": "c8b2c459fb7225cf9f2cc7db8d37cbb063cd11e998f37b2b6bda4679889747df"
     },
     {
       "path": "web/isp-demo/contrast-before.jpg",
-      "bytes": 71685,
-      "sha256": "d049f28cb84465f1de74d5b91c5f3c720a6d080d6f1a29d7ec8b6462bc7aa2ee"
+      "bytes": 23404,
+      "sha256": "3e9e0b5a27890c3103859f37fdcfb7a0e8c8a67f8efd66d74c48833742b8dbfb"
     },
     {
       "path": "web/isp-demo/exposure-after.jpg",
-      "bytes": 71180,
-      "sha256": "43f86325e054e203e7ec7cb8d7aa4fbde1daadf9698b915c48adb75b5e48022a"
+      "bytes": 61282,
+      "sha256": "64d376d2098cb3a1c803dd6c8676a522ad0fb7f8064c29f45db1754674a7afeb"
     },
     {
       "path": "web/isp-demo/exposure-before.jpg",
-      "bytes": 71176,
-      "sha256": "6a3819bc3240730bc325bcaaccd03e368e485a2ece29012e4ca9df7fc67d7a14"
+      "bytes": 55850,
+      "sha256": "0b957e0db409ffb78a3f2b52ebe986d1e9f86e576fe7d85e5481e52e6a92d9cf"
     },
     {
       "path": "web/isp-demo/gain-after.jpg",
-      "bytes": 60806,
-      "sha256": "96d97f39b2b17f067d431c9b2ef3172edd1450e953fc1372a4c12f69ca19ab84"
+      "bytes": 60348,
+      "sha256": "5aade47580d473c0b7908973799a7ace677f9ea6f52fee0b04f79ebc520005ea"
     },
     {
       "path": "web/isp-demo/gain-before.jpg",
-      "bytes": 61299,
-      "sha256": "28123fcf673ac532002ca18bd8e26df52b01e09ba2d199f0783dedf305043664"
+      "bytes": 53692,
+      "sha256": "9745e52e8fe078eb60434b89958bf3db44ceca29d33d75e57357dbf95022e6f8"
+    },
+    {
+      "path": "web/isp-demo/hue-after.jpg",
+      "bytes": 62294,
+      "sha256": "eeab2cd8ce07eac176106dacfe86b030b5805a6e605625f9170d719d6d42a20f"
+    },
+    {
+      "path": "web/isp-demo/hue-before.jpg",
+      "bytes": 61620,
+      "sha256": "1a6cb15977be32f4cbe321d8cae91f5570ef79f33988342b1cc3afd8f92605a7"
     },
     {
       "path": "web/isp-demo/manifest.json",
-      "bytes": 8325,
-      "sha256": "c2aab897b9277f2468e008566481e71560e22a0f6e70462c74676bc2985f35f2"
+      "bytes": 14229,
+      "sha256": "7c9618b03582d625b155f42458688d6d819fcb1c4448789c83ffc78e56f31d54"
+    },
+    {
+      "path": "web/isp-demo/saturation-after.jpg",
+      "bytes": 65648,
+      "sha256": "abda7211b4c940b0276d2e62956f4b864a88ee19db8455c581c9f30d0247f0ab"
+    },
+    {
+      "path": "web/isp-demo/saturation-before.jpg",
+      "bytes": 55127,
+      "sha256": "9764627be9c0c0b1861776d4df54cdd639ca22851f97cc26e8d5c508f223824a"
     },
     {
       "path": "web/isp-demo/sharpness-after.jpg",
@@ -300,39 +411,83 @@
     },
     {
       "path": "web/isp-demo/white-balance-after.jpg",
-      "bytes": 15390,
-      "sha256": "c733e171fef81a28d0e4ff44d87a7b095aa51e725919599a9c2854ad9d1e3f7c"
+      "bytes": 63313,
+      "sha256": "2fbe1b4135c2ba39bb8dd8a385d88bb048231d1de68def458836a10a2ae78895"
     },
     {
       "path": "web/isp-demo/white-balance-before.jpg",
-      "bytes": 15654,
-      "sha256": "0faf51c30f821ae471826eefdeae06d2f414bc8999c467700bb381c8266e060c"
+      "bytes": 63513,
+      "sha256": "1749dde3a72087baab76411f1c1c0b18ac93c7f4a2c6f3e3e2999a1c09a7137f"
     },
     {
-      "path": "web/isp-demo.mjs",
-      "bytes": 1895,
-      "sha256": "0c45270472c6e836f21d198676a149bd80f0fe98ef9276f56aff0bd28943a539"
+      "path": "web/isp-engine.mjs",
+      "bytes": 36147,
+      "sha256": "ecc78f06eea5341da570b1ad9f878c419b0f63466eb6d0e9d7f56f0f65bb4c57"
+    },
+    {
+      "path": "web/isp-example/backlight/gamma-20.jpg",
+      "bytes": 101448,
+      "sha256": "117006eac3be6dbba38b989618e73aa8bbbfb0b6a5acc39dda6ea367d5732be2"
+    },
+    {
+      "path": "web/isp-example/colorchecker/gamma-20.jpg",
+      "bytes": 70503,
+      "sha256": "157799ae44052a0940c206f1377c68efa67323e2f063d8f8d2ed440f6cb8be49"
+    },
+    {
+      "path": "web/isp-example/gamma-20.png",
+      "bytes": 56256,
+      "sha256": "5c594fd8a6ee82be41d53d6504a555e31013e38745fbc33cd858c6eae73e450b"
+    },
+    {
+      "path": "web/isp-example/hazy/gamma-20.jpg",
+      "bytes": 91502,
+      "sha256": "7f3c3adcb2421bae5e9e797fa77088487e00a974ee810061650415c18bc1d082"
+    },
+    {
+      "path": "web/isp-example/lowlight/gamma-20.jpg",
+      "bytes": 67956,
+      "sha256": "5a7e68e798d4605ba895d7d6500cc4461e614edee245aecf0164f518aa9d2b3c"
+    },
+    {
+      "path": "web/isp-example/macro_detail/gamma-20.jpg",
+      "bytes": 62778,
+      "sha256": "70346aa2c0cddab563f69114e4e94968a3fac0d061c4b9c81e1a990deb6491d6"
+    },
+    {
+      "path": "web/isp-example/scenes.json",
+      "bytes": 11537,
+      "sha256": "c95eba4b8984c5a0eb99e727cd3a7718d15a6c1d0b974c7d5f9d9f780f82d4ff"
+    },
+    {
+      "path": "web/isp-example/warm_wb/gamma-20.jpg",
+      "bytes": 41219,
+      "sha256": "935deb5a39cc0efe47651178bf587627c185ea7e7bb80d936a1811042bbdd5d0"
     },
     {
       "path": "web/isp-panel.mjs",
-      "bytes": 32127,
-      "sha256": "13101b4cab28a9c4b658e9bbd33c6e06a29ea59adb09e64c4dc883610708f877"
+      "bytes": 42928,
+      "sha256": "db004ec98a08c2608b3580d1f8f32801089d60588af6056cc7e160c7a8e87d96"
     },
     {
       "path": "web/preflight-panel.mjs",
-      "bytes": 5047,
-      "sha256": "0cf9b378e6aa835445e7f70029dd797d64d06dc87c7d15e063869714b8a1bd77"
+      "bytes": 6870,
+      "sha256": "1d5223eb1a0dfd6dff11789f4c6eb405035988b853cd8ad565cbf7b291a804ea"
     },
     {
       "path": "web/style.css",
-      "bytes": 16670,
-      "sha256": "5c2fa4ac83188dd5739766599d01ec958ad2da13e6997c28523c215675cec1cd"
+      "bytes": 47216,
+      "sha256": "38be0fe33d8d17e3e585dfb96ffcefa6f57e0888011192294b51021a86272463"
     },
     {
       "path": "web/zip.mjs",
-      "bytes": 1748,
-      "sha256": "ef91dc431132e31b7624eaed7da4fb9e90c1f2cd54ba2e28a74e67b45457d33e"
+      "bytes": 1912,
+      "sha256": "8d6d81aec3ee27200ac1a6b27c31cfef3ac6ec9100797c40c4eb3d9287d4912b"
+    },
+    {
+      "path": "WORKSHOP.md",
+      "bytes": 8233,
+      "sha256": "dfb7c3f0fc2941a11486d632410eb06665a6e4921cdac291006a5fea1984b52b"
     }
-  ],
-  "extendsSha256": "3cc106f04ac8df47503ffa27302b3d5b3451f865f4082f6e4ff08196fe0cc858"
+  ]
 }
