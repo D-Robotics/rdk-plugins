@@ -1,4 +1,4 @@
-# RDK Camera AI 1.5.15
+# RDK Camera AI 1.5.16
 
 在 RDK Studio 导入包含 `plugin.json` 的目录并启用扩展即可同时使用日常相机调试与 180 分钟视觉 Workshop。
 
