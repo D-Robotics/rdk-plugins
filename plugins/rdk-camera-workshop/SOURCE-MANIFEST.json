@@ -1,5 +1,5 @@
 {
-  "version": "1.5.18",
+  "version": "1.5.19",
   "variant": "studio",
   "cameraSourceVersion": "1.2.0",
   "courseSourceVersion": "0.8.1",
@@ -32,7 +32,7 @@
     {
       "path": "mcp/bridge.mjs",
       "bytes": 52261,
-      "sha256": "9308f7e27f490f53131bda5fc00d5f44fb49e4e6c52d6f3789c0b484edcc9845"
+      "sha256": "e26d0f21c763417f2ab0382526698b712a248bd1b559149adc2e7ab12a7890f8"
     },
     {
       "path": "mcp/calibration-chat.mjs",
@@ -71,8 +71,8 @@
     },
     {
       "path": "mcp/isp-example.mjs",
-      "bytes": 36458,
-      "sha256": "0291c4f39f1586709164166621e0b1f24ddd9b09ef49f6ab4499080c22e2e862"
+      "bytes": 36541,
+      "sha256": "0f835563ee2f85b7b2718f88ef937756371adb74d9f21646f87d9c5b83a04a52"
     },
     {
       "path": "mcp/learner-isp.mjs",
@@ -86,8 +86,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "bytes": 27959,
-      "sha256": "ed09aa697f54cd505f88ba1fea680d284c9a91a47424441c297b3e1c45699bf0"
+      "bytes": 28034,
+      "sha256": "14078d92221f993b488885960ff14c7cc95314c5c799289611fb283cb4dec198"
     },
     {
       "path": "mcp/setup.mjs",
@@ -127,17 +127,17 @@
     {
       "path": "plugin.json",
       "bytes": 710,
-      "sha256": "537b344dd431311432959b9490e08b6637aeae317411af7f60e6ba6f986b106a"
+      "sha256": "3ead5a1db3500b2e39355b89b2b2fdb05f938fc980d4376a8703a658f3d76f5b"
     },
     {
       "path": "README.md",
       "bytes": 678,
-      "sha256": "54b8b51725911800457672be6483c45db31acf22861fd349d1929abccd8511d2"
+      "sha256": "3a705bd9b6a71add39f3f425fb9471bbedfdfac4b6fcd5ff630e364b0ff0487f"
     },
     {
       "path": "skills/ai-isp-tuning/SKILL.md",
-      "bytes": 5600,
-      "sha256": "c0abedd5409ce22cf4242cb7d8dcb8ea66d59c9745826bb63aaed36a1399abcb"
+      "bytes": 5783,
+      "sha256": "fc161602886d5386e12f4e95931ddb13cd9272f7240214f69b87ddd732761af7"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
@@ -261,8 +261,8 @@
     },
     {
       "path": "skills/rdk-vision-workshop/SKILL.md",
-      "bytes": 20003,
-      "sha256": "a802e5b5941b004f1788194353216a7a0edff1f35d26463e20e57302110676a6"
+      "bytes": 20072,
+      "sha256": "a4e21aad0b2f7066976fdcf73f09541c53b9eba5106e0d0affae52e0680c08b5"
     },
     {
       "path": "web/app.mjs",
