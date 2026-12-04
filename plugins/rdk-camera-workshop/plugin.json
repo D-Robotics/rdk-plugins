@@ -1,7 +1,7 @@
 {
   "name": "rdk-camera-workshop",
   "displayName": "RDK Camera AI",
-  "version": "1.5.16",
+  "version": "1.5.18",
   "description": "RDK Camera AI 日常相机调试与 180 分钟视觉 Workshop。支持点亮、采流诊断、10 参数线性域 ISP、2-Pass 自动诊断、Bayer RAW、离线标定、X5 检测与成果留证；新增一键确定性点亮建基线、真机 AI 调优前后对比图内联展示与原尺寸锐度/噪点遥测。",
   "author": {
     "name": "D-Robotics"

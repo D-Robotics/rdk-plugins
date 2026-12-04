@@ -64,7 +64,7 @@ assert.ok(available.tools.some(t=>t.name==='vision_connection_status'));
 assert.equal(value(status).code,'camera_bridge_unconfigured');
 const name='rdk-vision-workshop';
 const [catalog,plan]=rpc(name,[['tools/list',{}],call('vision_course_plan')]);
-// 1.5.16 exposes seventeen course tools (adds vision_course_isp_auto); the packaged declaration must list exactly those tools.
+// 1.5.16 and later expose seventeen course tools (adds vision_course_isp_auto); the packaged declaration must list exactly those tools.
 assert.equal(catalog.tools.length,17);assert.ok(catalog.tools.some(t=>t.name==='vision_course_isp_auto'));assert.deepEqual(catalog.tools.map(t=>t.name).sort(),Object.keys(map[name].permissions.tools).sort());assert.equal(value(plan).totalMinutes,180);
 // A retained 1.5.6 station is copied once. Its original ledger must remain independent.
 const worker=realpathSync(path.join(installed,'mcp/workbench-session.mjs'));
