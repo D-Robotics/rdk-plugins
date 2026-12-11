@@ -10,7 +10,7 @@ category: device
 enabled: true
 ---
 
-# Duck Lab：RDK 机器人学习平台对话驱动
+# RDK 机器人学习平台对话驱动
 
 ## 工具选择地图
 

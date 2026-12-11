@@ -1,7 +1,6 @@
 # @d-robotics/duck-lab-mcp
 
-RDK Duck Lab MCP —— 把 RDK 机器人学习平台（Duck Lab）的能力以 MCP 工具形式交给任意
-MCP 客户端（RDK Studio、Codex、Claude Desktop、Cursor、Qoder 等）。
+RDK 机器人学习平台 MCP —— 把平台的能力以 MCP 工具形式交给任意 MCP 客户端（RDK Studio、Codex、Claude Desktop、Cursor、Qoder 等）。
 
 - **61 个 `rdk_*` 工具**覆盖平台全链路，全部经版本化 `/api/v1/duck` API 操作，
   RBAC / 幂等 / 配额 / 运动安全开关均由平台执行

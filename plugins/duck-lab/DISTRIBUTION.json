@@ -4,7 +4,7 @@
   "sourceVersion": "0.2.0",
   "transport": "http",
   "requires": [
-    "network access to the RDK Duck Lab platform endpoint"
+    "network access to the RDK Robot Learning Platform endpoint"
   ],
   "validation": {
     "hostInstallation": "packaged"
