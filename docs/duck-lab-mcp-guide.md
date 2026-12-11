@@ -1,4 +1,4 @@
-# Duck Lab MCP 插件指南
+# RDK 机器人学习平台 MCP 插件指南
 
 > 把 RDK 机器人学习平台装进任意 MCP 客户端：RDK Studio、Codex、Claude Desktop、
 > Cursor、Qoder 等都能通过 60 个 `rdk_*` 工具以自然语言对话驱动

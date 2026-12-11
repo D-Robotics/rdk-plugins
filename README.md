@@ -9,7 +9,9 @@ Cursor、Codex 及任何支持 streamable HTTP 的 MCP 宿主。
 > 每个插件有独立介绍（点目录名查看 README）与独立安装命令；安装器从合集市场清单
 > 解析版本并做 SHA-256 校验，重复执行安全。
 
-### duck-lab — RDK 机器人学习平台（0.2.0）
+### RDK 机器人学习平台（0.2.0）
+
+> 插件标识为 `duck-lab`，安装包与服务器地址沿用该标识。
 
 对话驱动学习平台全链路：示教轨迹导入、训练提交与**实时训练进度**、评测质量门、
 制品晋级、部署预检、板端策略与 D6A 机械臂、官方文档检索、血缘与回放视频（60 工具）。
@@ -52,7 +54,7 @@ bash -c "$(curl -fsSL https://47.110.142.255/ducklab-mcp/install-studio-plugin.s
 https://github.com/D-Robotics/rdk-plugins
 ```
 
-或者只用命令安装 duck-lab 并接入版本清单自动更新：
+或者只用命令安装 RDK 机器人学习平台插件并接入版本清单自动更新：
 
 ```bash
 bash -c "$(curl -fsSL https://47.110.142.255/ducklab-mcp/install-rdkstudio.sh)"
@@ -74,7 +76,7 @@ bash -c "$(curl -fsSL https://47.110.142.255/ducklab-mcp/install-rdkstudio.sh)"
   Qoder「扩展管理 → +」导入
 - `examples/install.sh` 自动注册到检测到的客户端（Qoder / Studio / Cursor /
   Claude / Codex）
-- duck-lab 支持纯 URL 直连（见上）
+- RDK 机器人学习平台插件（`duck-lab`）支持纯 URL 直连（见上）
 
 ## 仓库结构
 
@@ -83,7 +85,7 @@ bash -c "$(curl -fsSL https://47.110.142.255/ducklab-mcp/install-rdkstudio.sh)"
 | `plugins/<name>/` | 各插件源码与独立介绍（plugin.json + skills + MCP 连接器 + README） |
 | `marketplace.json` | 合集市场清单（Studio git 形态，条目指向仓库内插件目录） |
 | `dist/` | 可直接安装的分发物（各插件 zip + duck-lab npm tarball + Studio 包） |
-| `docs/duck-lab-mcp-guide.md` | duck-lab 完整指南 |
+| `docs/duck-lab-mcp-guide.md` | RDK 机器人学习平台插件完整指南 |
 | `examples/` | 客户端配置样例、一键安装脚本、可运行演示、nginx 运维参考 |
 
 ## 发布新版插件
@@ -95,7 +97,7 @@ bash -c "$(curl -fsSL https://47.110.142.255/ducklab-mcp/install-rdkstudio.sh)"
 
 ## 安全
 
-- 本仓库分发物**不含任何凭据**：需要平台凭据的插件（如 duck-lab 工作台读写）
+- 本仓库分发物**不含任何凭据**：需要平台凭据的插件（如 RDK 机器人学习平台插件）
   在用户侧配置 token，或由管理员在服务端配置服务账号
 - camera/vision/agent 类插件连接**用户自有服务**，凭据外置于用户目录（POSIX 600），
   不进入插件包与对话

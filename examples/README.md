@@ -1,4 +1,4 @@
-# Duck Lab MCP 客户端示例
+# RDK 机器人学习平台 MCP 客户端示例
 
 配套指南：[`docs/duck-lab-mcp-guide.md`](../../docs/duck-lab-mcp-guide.md)。
 
