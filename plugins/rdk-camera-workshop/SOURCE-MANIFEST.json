@@ -1,5 +1,5 @@
 {
-  "version": "1.5.26",
+  "version": "1.5.27",
   "variant": "studio",
   "cameraSourceVersion": "1.2.0",
   "courseSourceVersion": "0.8.1",
@@ -32,7 +32,7 @@
     {
       "path": "mcp/bridge.mjs",
       "bytes": 52261,
-      "sha256": "e244c95e6d724aac25984df841443fd75c67796caa1db5e01b3c3826fabf5bf3"
+      "sha256": "2be3abddcced9df205be906452c533018f439240bfcbe5bd9994ee3d51c45183"
     },
     {
       "path": "mcp/calibration-chat.mjs",
@@ -46,8 +46,8 @@
     },
     {
       "path": "mcp/camera-objective.mjs",
-      "bytes": 4073,
-      "sha256": "dce8544fd19314ac04a161e9e9bcec2c262f33786cd092def0aa453007edb76e"
+      "bytes": 4082,
+      "sha256": "735b3c2d1a984783876fd537e2377b7d82e2b4e09abc1e191194520a168f3941"
     },
     {
       "path": "mcp/camera-source.mjs",
@@ -76,8 +76,8 @@
     },
     {
       "path": "mcp/isp-example.mjs",
-      "bytes": 64207,
-      "sha256": "c287afcf92c7a0ce481b2605905e726d9f560f4353f73c301404beb40bbfa964"
+      "bytes": 66313,
+      "sha256": "35b42785b436bfd384e8d3777951220a6fc976a305929770260216f4494a4116"
     },
     {
       "path": "mcp/learner-isp.mjs",
@@ -86,8 +86,8 @@
     },
     {
       "path": "mcp/practice-file.mjs",
-      "bytes": 9028,
-      "sha256": "6518d15eef60bc483623558a91ff7066e68bf27750dc4cc68d218d5a322be67d"
+      "bytes": 9037,
+      "sha256": "e9d7b62c208029e6a70d50a7801bfd14c221384b76724c7096d2be5880d83b6d"
     },
     {
       "path": "mcp/robogo.mjs",
@@ -96,8 +96,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "bytes": 31633,
-      "sha256": "891315432830d90ae8085b71507090d67bbb07709f93ea55447ffd01d264ddef"
+      "bytes": 31721,
+      "sha256": "ff46b7815f15f7c686e00addd4a6f72dc840dca4e5556cbcf76529c6784ad8b1"
     },
     {
       "path": "mcp/setup.mjs",
@@ -137,17 +137,17 @@
     {
       "path": "plugin.json",
       "bytes": 710,
-      "sha256": "2da7ccd91dd14584b4a28419f289483f5f1b6c3f13549f14897cef279449a2fa"
+      "sha256": "69d64323bc1adb2d4ee5b86b25cd6516b00972150474534e31c0eb446c8110ae"
     },
     {
       "path": "README.md",
       "bytes": 678,
-      "sha256": "4f9429ab398665c39bb943f39d18ee6a471663818383bd1667953ff6f0b0005e"
+      "sha256": "4fffcf57300d2a27e4d0786e0250226f2e5964c155b57bf2daf95461522715a6"
     },
     {
       "path": "skills/ai-isp-tuning/SKILL.md",
-      "bytes": 12699,
-      "sha256": "ab9a4d7d7e96ee4f883960bcb885646e8152e24883f36cd8880dc1c9c97fb4ea"
+      "bytes": 13443,
+      "sha256": "2639c2319933f6a96d6237ceb49d1d18b474e3b6b8c7b5d70fd0e62b44082faf"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
@@ -276,8 +276,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 126474,
-      "sha256": "ed75ca0978142e17821883b240b10c67af3afe269f1fd312b3d7bc12113d2c60"
+      "bytes": 140480,
+      "sha256": "fab28c76cf4f22aa087b1cd9f269c8a2eb2a846c31db4564273a5add500a2a07"
     },
     {
       "path": "web/board-panel.mjs",
@@ -316,8 +316,8 @@
     },
     {
       "path": "web/calibration-exercise.mjs",
-      "bytes": 12999,
-      "sha256": "aee486acc3b854b412ac7f08325e8825a44c981319164944e39e4a343b452655"
+      "bytes": 18282,
+      "sha256": "c575fdb113800622558fa25d4d4f94f1f01b8130531cbf14f9964dd4e8047b98"
     },
     {
       "path": "web/calibration-panel.mjs",
@@ -336,18 +336,18 @@
     },
     {
       "path": "web/image-compare.mjs",
-      "bytes": 27699,
-      "sha256": "091c5d70edc106b3be0c8368f03900c57d24b07cd8b3e53d94a0a2fa0b063da4"
+      "bytes": 28651,
+      "sha256": "debb762ccf8be234f86d07208f59a599755689d1cc944188ba67362789693d97"
     },
     {
       "path": "web/index.html",
-      "bytes": 40515,
-      "sha256": "7509f816ff0b6b82bc3f69f4edf3e41cf79747cef51977d0f907135b48f670db"
+      "bytes": 44251,
+      "sha256": "af404715e3c13f0e9cea6364c563a5e46f693fd76d4bd9c5bb4a8f4cba58ed86"
     },
     {
       "path": "web/iq-metrics.mjs",
-      "bytes": 46189,
-      "sha256": "7a93208a7785bb4766095df0d6a213a796d0ecc345c36cd1796c89d5d33321ab"
+      "bytes": 49810,
+      "sha256": "96b15bb84f7cd3243c29023ef6e77360fccab6e6abca882d1b73386f95111cae"
     },
     {
       "path": "web/isp-demo.mjs",
@@ -441,8 +441,8 @@
     },
     {
       "path": "web/isp-engine.mjs",
-      "bytes": 53549,
-      "sha256": "6e5c96b582f498843425ad2ac08e910a4d99e58c1f5cdb8b64d9fc3ca8e09cf7"
+      "bytes": 55169,
+      "sha256": "7f36052b9c77ad44fb608cfbff621efe4c7ad462a5aecb2bc1693f436142ea10"
     },
     {
       "path": "web/isp-example/backlight/gamma-20.jpg",
@@ -486,8 +486,8 @@
     },
     {
       "path": "web/isp-measured-tuning.mjs",
-      "bytes": 9802,
-      "sha256": "fa31ac9c4e15502a7b343b17831e15145e79836b1d24addafc4e7ea7e0a20b99"
+      "bytes": 11115,
+      "sha256": "a6653a71c547c5abcc568612ceedfd7e8644429d0a9dcdbf04d84feb41fafb7a"
     },
     {
       "path": "web/isp-panel.mjs",
@@ -501,8 +501,8 @@
     },
     {
       "path": "web/style.css",
-      "bytes": 49418,
-      "sha256": "a0aaa17d4e977bdb4991fea384a154238c5cce54bded1fd95735be2b3bbed81a"
+      "bytes": 53577,
+      "sha256": "a0593441802b70066296715b83e60edb490ce99734e0c89e4582819ad7e5bd93"
     },
     {
       "path": "web/zip.mjs",
@@ -511,8 +511,8 @@
     },
     {
       "path": "WORKSHOP.md",
-      "bytes": 12817,
-      "sha256": "b596b62e64f5cc65742b3cb0369f2ead9a100dc8b5935376ec5c3e3db80ec1de"
+      "bytes": 13678,
+      "sha256": "165db4f531592305b09f327980f7203c4e2e01b91273106095184b3202fb4057"
     }
   ]
 }
