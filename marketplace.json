@@ -20,14 +20,14 @@
     {
       "name": "rdk-camera-workshop",
       "description": "日常相机调试：拍照、点亮、采流诊断、AI 看图调 ISP、读回与恢复。180 分钟视觉 Workshop：三图采集、RoboGO 提交与原 Run 跟踪、ISP、A/B/C 分流、X5 检测和成果留证。",
-      "version": "1.5.27",
+      "version": "1.5.28",
       "author": {
         "name": "D-Robotics"
       },
       "source": {
         "source": "local",
         "path": "plugins/rdk-camera-workshop",
-        "sha256": "368f77ac73f3e80eabfb68b8213f7a1b493cc9ff894753615bf86773a54b9d2e"
+        "sha256": "4e65352cf969c9f4704187566826efd27787994d3aed43a1dc069589035c73de"
       }
     },
     {
