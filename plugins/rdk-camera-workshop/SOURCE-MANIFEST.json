@@ -1,5 +1,5 @@
 {
-  "version": "1.5.19",
+  "version": "1.5.25",
   "variant": "studio",
   "cameraSourceVersion": "1.2.0",
   "courseSourceVersion": "0.8.1",
@@ -32,7 +32,7 @@
     {
       "path": "mcp/bridge.mjs",
       "bytes": 52261,
-      "sha256": "e26d0f21c763417f2ab0382526698b712a248bd1b559149adc2e7ab12a7890f8"
+      "sha256": "c24a98420b20821b2c4caa6716d1da58afb63cfead7d2effed7886640659b627"
     },
     {
       "path": "mcp/calibration-chat.mjs",
@@ -45,9 +45,14 @@
       "sha256": "f64b97c0043e58103b8c664e079a68801b34820c0eb5967fd9149c545b8b2cc6"
     },
     {
+      "path": "mcp/camera-objective.mjs",
+      "bytes": 4073,
+      "sha256": "dce8544fd19314ac04a161e9e9bcec2c262f33786cd092def0aa453007edb76e"
+    },
+    {
       "path": "mcp/camera-source.mjs",
-      "bytes": 46572,
-      "sha256": "23b470c5f0c58c3eb23bfa1aaee8bc5a178cad7bd55c42981955bb9d9c5cc7c7"
+      "bytes": 47309,
+      "sha256": "5537019871bf3b770f9bbca51f1d09f9ff1a279b4d82cd1b2492741c174a6fbe"
     },
     {
       "path": "mcp/course-evidence.mjs",
@@ -71,13 +76,18 @@
     },
     {
       "path": "mcp/isp-example.mjs",
-      "bytes": 36541,
-      "sha256": "0f835563ee2f85b7b2718f88ef937756371adb74d9f21646f87d9c5b83a04a52"
+      "bytes": 64207,
+      "sha256": "b18184d32ccb215f402f35b943d27c9e1666235d0adaf9b236b5704d90e8bfe2"
     },
     {
       "path": "mcp/learner-isp.mjs",
       "bytes": 15361,
       "sha256": "82af3475330a71dd0f7d87afc219765330713695bd12831859d7c39841e489bb"
+    },
+    {
+      "path": "mcp/practice-file.mjs",
+      "bytes": 9028,
+      "sha256": "6518d15eef60bc483623558a91ff7066e68bf27750dc4cc68d218d5a322be67d"
     },
     {
       "path": "mcp/robogo.mjs",
@@ -86,8 +96,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "bytes": 28034,
-      "sha256": "14078d92221f993b488885960ff14c7cc95314c5c799289611fb283cb4dec198"
+      "bytes": 31633,
+      "sha256": "891315432830d90ae8085b71507090d67bbb07709f93ea55447ffd01d264ddef"
     },
     {
       "path": "mcp/setup.mjs",
@@ -111,8 +121,8 @@
     },
     {
       "path": "mcp/workbench-session.mjs",
-      "bytes": 24324,
-      "sha256": "e9243b5a5de08dffff8e8b2727819186563740c4fe1dc5cb892944e2c94075bb"
+      "bytes": 25869,
+      "sha256": "74c9288e5e16bc7f50b9c58f2686a45cf6328ed0a84cbcc0b65eb8588e831b34"
     },
     {
       "path": "mcp/workbench-state.mjs",
@@ -121,23 +131,23 @@
     },
     {
       "path": "mcp/workbench.mjs",
-      "bytes": 92530,
-      "sha256": "b94bdc9a994c598c7da2269e9e379b5bff9871f129b33396b8547d5b40c0c88a"
+      "bytes": 95124,
+      "sha256": "2d7e3ed4cd0b53a30560930dc04d60964c0fecb4a4197f2cfa2d00d6c1c7ca5e"
     },
     {
       "path": "plugin.json",
       "bytes": 710,
-      "sha256": "3ead5a1db3500b2e39355b89b2b2fdb05f938fc980d4376a8703a658f3d76f5b"
+      "sha256": "266f80e716acc4076c12de0618f37b4685166eaf0883d3515338910c4c027918"
     },
     {
       "path": "README.md",
       "bytes": 678,
-      "sha256": "3a705bd9b6a71add39f3f425fb9471bbedfdfac4b6fcd5ff630e364b0ff0487f"
+      "sha256": "e08f2a4b927cb36b89fe99aa4352400c173f62132d705b42844bd0176b064008"
     },
     {
       "path": "skills/ai-isp-tuning/SKILL.md",
-      "bytes": 5783,
-      "sha256": "fc161602886d5386e12f4e95931ddb13cd9272f7240214f69b87ddd732761af7"
+      "bytes": 12699,
+      "sha256": "ab9a4d7d7e96ee4f883960bcb885646e8152e24883f36cd8880dc1c9c97fb4ea"
     },
     {
       "path": "skills/rdk-camera-workshop/assets/new-sensor-profile-worksheet.json",
@@ -261,13 +271,13 @@
     },
     {
       "path": "skills/rdk-vision-workshop/SKILL.md",
-      "bytes": 20072,
-      "sha256": "a4e21aad0b2f7066976fdcf73f09541c53b9eba5106e0d0affae52e0680c08b5"
+      "bytes": 20426,
+      "sha256": "52448f8a4eee84a6434e7f755fab2a59f4e3b763d1006fd7661a7d239346f621"
     },
     {
       "path": "web/app.mjs",
-      "bytes": 115114,
-      "sha256": "3cbfceb4e525b6e6c623c86213ff8bd9469165172a205c9516c79a31852450c2"
+      "bytes": 126474,
+      "sha256": "06dc01cde1c13e4802dccf5192556da4cb1ba7d705cc328098109bdd1a90fada"
     },
     {
       "path": "web/board-panel.mjs",
@@ -326,13 +336,18 @@
     },
     {
       "path": "web/image-compare.mjs",
-      "bytes": 24642,
-      "sha256": "c6cdf29b65df57eb691aa27f355b03269fa13adb6819bc5a1bba4634ac145941"
+      "bytes": 27699,
+      "sha256": "091c5d70edc106b3be0c8368f03900c57d24b07cd8b3e53d94a0a2fa0b063da4"
     },
     {
       "path": "web/index.html",
-      "bytes": 39186,
-      "sha256": "a3751c29bffb057e84e61f5f01ddd2f0f32e2924ea1f1069b08f8a2a132a9641"
+      "bytes": 40515,
+      "sha256": "7509f816ff0b6b82bc3f69f4edf3e41cf79747cef51977d0f907135b48f670db"
+    },
+    {
+      "path": "web/iq-metrics.mjs",
+      "bytes": 46189,
+      "sha256": "7a93208a7785bb4766095df0d6a213a796d0ecc345c36cd1796c89d5d33321ab"
     },
     {
       "path": "web/isp-demo.mjs",
@@ -426,8 +441,8 @@
     },
     {
       "path": "web/isp-engine.mjs",
-      "bytes": 43180,
-      "sha256": "89439536e2bd208e5ca55ae4001cc65e2f9a136662d0b83c37a6a6067aeeac7c"
+      "bytes": 53549,
+      "sha256": "b6b60bc22a6c9b06f3a5483571cd26891dbdcaa0a2a6025f4a1a5d700572fa60"
     },
     {
       "path": "web/isp-example/backlight/gamma-20.jpg",
@@ -470,6 +485,11 @@
       "sha256": "935deb5a39cc0efe47651178bf587627c185ea7e7bb80d936a1811042bbdd5d0"
     },
     {
+      "path": "web/isp-measured-tuning.mjs",
+      "bytes": 9802,
+      "sha256": "fa31ac9c4e15502a7b343b17831e15145e79836b1d24addafc4e7ea7e0a20b99"
+    },
+    {
       "path": "web/isp-panel.mjs",
       "bytes": 42928,
       "sha256": "db004ec98a08c2608b3580d1f8f32801089d60588af6056cc7e160c7a8e87d96"
@@ -481,8 +501,8 @@
     },
     {
       "path": "web/style.css",
-      "bytes": 47216,
-      "sha256": "38be0fe33d8d17e3e585dfb96ffcefa6f57e0888011192294b51021a86272463"
+      "bytes": 49418,
+      "sha256": "a0aaa17d4e977bdb4991fea384a154238c5cce54bded1fd95735be2b3bbed81a"
     },
     {
       "path": "web/zip.mjs",
@@ -491,8 +511,8 @@
     },
     {
       "path": "WORKSHOP.md",
-      "bytes": 9751,
-      "sha256": "bd65d70387235c1ccbda685a7b77fe47a7fec4e9781bb60c22e7bb7f2dd3962a"
+      "bytes": 12817,
+      "sha256": "b596b62e64f5cc65742b3cb0369f2ead9a100dc8b5935376ec5c3e3db80ec1de"
     }
   ]
 }

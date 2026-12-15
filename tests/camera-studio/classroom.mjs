@@ -26,7 +26,7 @@ export async function classroom(url) {
     const painted=await page.evaluate(()=>[...document.querySelectorAll('canvas')].filter(c=>c.getBoundingClientRect().width>0).map(c=>{
       const off=document.createElement('canvas');off.width=32;off.height=32;const g=off.getContext('2d');g.drawImage(c,0,0,32,32);const d=g.getImageData(0,0,32,32).data;const set=new Set();for(let i=0;i<d.length;i+=4)set.add((d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3));return set.size;}));
     assert.ok(painted.filter(colors=>colors>=32).length>=2,`expected painted lab images, got ${JSON.stringify(painted)}`);
-    assert.equal(await page.locator('#practice-lab-controls input[type=range]').count(),10);
+    assert.equal(await page.locator('#practice-lab-controls input[type=range]').count(),11);
     for(const mode of ['practice-mode-gamma','practice-mode-lab']){
       await page.locator('#'+mode).click();
       assert.equal(await page.locator('#'+mode).getAttribute('aria-pressed'),'true');

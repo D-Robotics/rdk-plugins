@@ -16,6 +16,8 @@ export const DEFAULT_ISP_PARAMS = Object.freeze({
   contrast: 1,
   saturation: 1,
   wbShift: 0,
+  // Second white-balance axis next to the colour temperature: magenta (negative) to green (positive).
+  wbTint: 0,
   denoise: 0,
   sharpness: 0,
 });
@@ -29,6 +31,7 @@ export const ISP_PARAM_BOUNDS = Object.freeze({
   contrast: [0.5, 1.8],
   saturation: [0, 2],
   wbShift: [-50, 50],
+  wbTint: [-50, 50],
   denoise: [0, 1],
   sharpness: [0, 2],
 });
@@ -41,7 +44,9 @@ export const ISP_PARAM_STEPS = Object.freeze({
   brightness: 1,
   contrast: 0.05,
   saturation: 0.05,
-  wbShift: 1,
+  // Half steps: with integer steps a solved neutral region keeps a cast of about ΔE2000 0.5.
+  wbShift: 0.5,
+  wbTint: 0.5,
   denoise: 0.05,
   sharpness: 0.05,
 });
@@ -106,6 +111,28 @@ export function applyIspDelta(baseParams, delta = {}) {
   return out;
 }
 
+const formatSigned = value => (value > 0 ? '+' : '') + (Number.isInteger(value) ? value : value.toFixed(1));
+
+/** Whether a goal asks for a white-balance or colour-cast correction. */
+export const isNeutralWbGoal = goal => /白平衡|偏色|偏黄|偏暖|偏冷|偏蓝|还原白|中性白|white balance|wb|cast|yellow|warm|cool/i.test(String(goal ?? ''));
+
+/**
+ * White balance that makes a region neutral. `rgRatio` and `bgRatio` are the region's linear
+ * R/G and B/G. The two axes are solved in closed form, so no search is needed; a cast beyond
+ * an axis' range is clamped and reported as such.
+ */
+export function solveNeutralWb({ rgRatio, bgRatio }) {
+  const needR = -Math.log2(Math.max(1e-6, rgRatio));
+  const needB = -Math.log2(Math.max(1e-6, bgRatio));
+  const temperature = (needR - needB) / 2.06;
+  const tint = 0.88 * temperature - needR;
+  return {
+    wbShift: clamp(Math.round(temperature * 100) / 2, -50, 50),
+    wbTint: clamp(Math.round(tint * 100) / 2, -50, 50),
+    clamped: Math.abs(temperature) > 1 || Math.abs(tint) > 1,
+  };
+}
+
 export function formatIspParamSummary(p) {
   const n = normalizeIspParams(p);
   const parts = [];
@@ -116,7 +143,8 @@ export function formatIspParamSummary(p) {
   if (Math.abs(n.brightness) >= 1) parts.push('亮' + (n.brightness > 0 ? '+' : '') + Math.round(n.brightness));
   if (Math.abs(n.contrast - 1) > 1e-6) parts.push('对比' + n.contrast.toFixed(2));
   if (Math.abs(n.saturation - 1) > 1e-6) parts.push('饱和' + n.saturation.toFixed(2));
-  if (Math.abs(n.wbShift) >= 1) parts.push('色温' + (n.wbShift > 0 ? '+' : '') + Math.round(n.wbShift));
+  if (Math.abs(n.wbShift) >= 0.5) parts.push('色温' + formatSigned(n.wbShift));
+  if (Math.abs(n.wbTint) >= 0.5) parts.push('色调' + formatSigned(n.wbTint));
   if (n.denoise > 1e-6) parts.push('降噪' + n.denoise.toFixed(2));
   if (n.sharpness > 1e-6) parts.push('锐度' + n.sharpness.toFixed(2));
   return parts.length ? parts.join(' ') : '原始未调';
@@ -170,8 +198,42 @@ function smoothLuminanceMap(luma, width, height) {
  * Accepts interleaved RGB (stride=3) or RGBA (stride=4) Uint8Array / Uint8ClampedArray.
  * Returns same layout buffer.
  */
-export function applyIspPipeline(srcBytes, width, height, rawParams = {}, stride = 3) {
+// Log2 gain a spatial colour correction may reach at any point of the frame (about ±25%).
+export const COLOR_SHADING_GAIN_LOG2_LIMIT = 0.32;
+
+/**
+ * A spatial colour correction held by its neutral patches: each carries its position in the frame
+ * and the log2 gain red and blue still need there after the global correction. Between patches the
+ * gain is a distance-weighted average, so every patch gets exactly its own correction, nothing
+ * overshoots the range of the patches, and the influence of a patch falls off with distance. This
+ * is interpolated from the picture's own neutral patches, not a lens shading calibration.
+ */
+export function normalizeColorShading(input) {
+  const valid = input && typeof input === 'object' && Array.isArray(input.patches) && input.patches.length >= 1 && input.patches.length <= 8 &&
+    input.patches.every(item => item && typeof item === 'object' && [item.u, item.v, item.logR, item.logB].every(Number.isFinite) &&
+      Math.abs(item.u) <= 0.5 && Math.abs(item.v) <= 0.5 && Math.abs(item.logR) <= COLOR_SHADING_GAIN_LOG2_LIMIT && Math.abs(item.logB) <= COLOR_SHADING_GAIN_LOG2_LIMIT);
+  if (!valid) return null;
+  return { patches: input.patches.map(item => ({ u: item.u, v: item.v, logR: item.logR, logB: item.logB })) };
+}
+
+/** `samples` are `{ u, v, logR, logB }` with u, v in [-0.5, 0.5]; the gains are bounded, never refused. */
+export function buildColorShading(samples) {
+  const patches = [];
+  for (const { u, v, logR, logB } of samples) {
+    const clamp = value => Math.max(-COLOR_SHADING_GAIN_LOG2_LIMIT, Math.min(COLOR_SHADING_GAIN_LOG2_LIMIT, value));
+    // Two patches at almost the same place are one correction, the stronger one.
+    const same = patches.find(item => Math.hypot(item.u - u, item.v - v) < 0.02);
+    if (same) {
+      if (Math.abs(logR) + Math.abs(logB) > Math.abs(same.logR) + Math.abs(same.logB)) Object.assign(same, { logR: clamp(logR), logB: clamp(logB) });
+    } else patches.push({ u, v, logR: clamp(logR), logB: clamp(logB) });
+  }
+  const gains = patches.flatMap(item => [item.logR, item.logB]);
+  return { patches, gainLog2: { min: Math.min(...gains), max: Math.max(...gains) }, limited: gains.some(value => Math.abs(value) >= COLOR_SHADING_GAIN_LOG2_LIMIT) };
+}
+
+export function applyIspPipeline(srcBytes, width, height, rawParams = {}, stride = 3, shading = undefined) {
   const p = normalizeIspParams(rawParams);
+  const shade = shading ? normalizeColorShading(shading) : null;
   const count = width * height;
   const out = stride === 4 ? new Uint8ClampedArray(count * 4) : new Uint8Array(count * 3);
 
@@ -184,8 +246,10 @@ export function applyIspPipeline(srcBytes, width, height, rawParams = {}, stride
     Math.abs(p.contrast - 1) < 1e-6 &&
     Math.abs(p.saturation - 1) < 1e-6 &&
     Math.abs(p.wbShift) < 1e-6 &&
+    Math.abs(p.wbTint) < 1e-6 &&
     p.denoise < 1e-6 &&
-    p.sharpness < 1e-6;
+    p.sharpness < 1e-6 &&
+    !shade;
 
   if (isIdentity) {
     out.set(srcBytes);
@@ -196,8 +260,10 @@ export function applyIspPipeline(srcBytes, width, height, rawParams = {}, stride
   const evGain = Math.pow(2, p.exposureEv);
   // Physical color temperature shift in linear light (spans full 2800K tungsten <-> 6500K daylight AWB!)
   const wbRatio = p.wbShift / 50; // -1..+1
-  const rWbRaw = Math.pow(2, wbRatio * 0.88);
-  const bWbRaw = Math.pow(2, -wbRatio * 1.18);
+  // The tint axis moves red and blue together against green, so the two axes reach any cast.
+  const wbTintRatio = p.wbTint / 50; // -1..+1
+  const rWbRaw = Math.pow(2, wbRatio * 0.88 - wbTintRatio);
+  const bWbRaw = Math.pow(2, -wbRatio * 1.18 - wbTintRatio);
   const lumaNorm = 1 / (0.2126 * rWbRaw + 0.7152 + 0.0722 * bWbRaw);
   const rGain = evGain * rWbRaw * lumaNorm;
   const gGain = evGain * lumaNorm;
@@ -209,10 +275,40 @@ export function applyIspPipeline(srcBytes, width, height, rawParams = {}, stride
   const useWdr = Math.abs(p.shadows) >= 1 || Math.abs(p.highlights) >= 1;
   const lumaForWdr = useWdr ? new Float32Array(count) : null;
 
+  // One squared-distance term per patch, split into a column part and a row part.
+  let pixelR = null;
+  let pixelB = null;
+  if (shade) {
+    const patches = shade.patches;
+    const column = patches.map(item => Array.from({ length: width }, (_, x) => (width > 1 ? x / (width - 1) - 0.5 : 0) ** 2 - 2 * (width > 1 ? x / (width - 1) - 0.5 : 0) * item.u));
+    const row = patches.map(item => Array.from({ length: height }, (_, y) => (height > 1 ? y / (height - 1) - 0.5 : 0) ** 2 - 2 * (height > 1 ? y / (height - 1) - 0.5 : 0) * item.v));
+    const gainsR = patches.map(item => Math.pow(2, item.logR));
+    const gainsB = patches.map(item => Math.pow(2, item.logB));
+    pixelR = new Float32Array(count);
+    pixelB = new Float32Array(count);
+    let i = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1, i += 1) {
+        let sum = 0;
+        let red = 0;
+        let blue = 0;
+        for (let k = 0; k < patches.length; k += 1) {
+          // The constant terms of the squared distance are left out: they only shift every weight alike.
+          const weight = 1 / Math.max(1e-6, column[k][x] + row[k][y] + patches[k].u ** 2 + patches[k].v ** 2);
+          sum += weight;
+          red += weight * gainsR[k];
+          blue += weight * gainsB[k];
+        }
+        pixelR[i] = red / sum;
+        pixelB[i] = blue / sum;
+      }
+    }
+  }
+
   for (let i = 0, o = 0; i < count; i++, o += stride) {
-    const r = SRGB_TO_LINEAR[srcBytes[o]] * rGain;
+    const r = SRGB_TO_LINEAR[srcBytes[o]] * rGain * (pixelR ? pixelR[i] : 1);
     const g = SRGB_TO_LINEAR[srcBytes[o + 1]] * gGain;
-    const b = SRGB_TO_LINEAR[srcBytes[o + 2]] * bGain;
+    const b = SRGB_TO_LINEAR[srcBytes[o + 2]] * bGain * (pixelB ? pixelB[i] : 1);
     linR[i] = r;
     linG[i] = g;
     linB[i] = b;
@@ -627,6 +723,9 @@ export function parseRelativeGoalDelta(goalText = '') {
   // White balance
   if (/再冷|更冷|冷一点|去黄|少点黄|偏冷|cooler|less yellow|less warm/i.test(g)) add('wbShift', -12);
   if (/再暖|更暖|暖一点|去蓝|少点蓝|偏暖|warmer|less blue|less cool/i.test(g)) add('wbShift', 12);
+  // A magenta cast is corrected towards green, and the other way round.
+  if (/品红|洋红|magenta/i.test(g)) add('wbTint', 12);
+  if (/偏绿|太绿|发绿|去绿|压绿|减少绿|green cast|less green/i.test(g)) add('wbTint', -12);
   // Contrast / haze
   if (/去雾|去灰|更通透|反差大|对比度高|加对比|more contrast|dehaze|punchier/i.test(g)) {
     add('contrast', 0.15);
@@ -652,7 +751,7 @@ export function parseRelativeGoalDelta(goalText = '') {
  * Pass 1: Diagnoses physical image faults from real pixel statistics + honors natural-language goal.
  * Pass 2: Re-measures the rendered candidate, refines it, and checks the actual returned pixels.
  */
-export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3) {
+export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3, { neutral = null } = {}) {
   const goal = String(goalText || '').trim();
   const before = analyzeIspImage(srcBytes, width, height, stride);
   const p = { ...DEFAULT_ISP_PARAMS };
@@ -662,12 +761,20 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
   const wantProtectHighlights = wantNoExtraClipping ||
     /不过曝|别过曝|防过曝|保高光|逆光|高光|highlight|hdr|wdr/i.test(goal);
   const wantLiftDarks = /提亮|抬升?(?:暗部|阴影)|救(?:亮|暗部)|欠曝|暗部太暗|压黑|看不清|lowlight|lift (?:the )?(?:shadows|darks)|brighten/i.test(goal);
-  const wantNeutralWb = /白平衡|偏色|偏黄|偏暖|偏冷|偏蓝|还原白|中性白|white balance|wb|cast|yellow|warm|cool/i.test(goal);
+  const wantNeutralWb = isNeutralWbGoal(goal);
   const wantDehaze = /去雾|去灰|雾感|画面发灰|dehaze|hazy|\bhaze\b/i.test(goal);
   const wantSharp = /更清晰|提高清晰|锐化|加锐|提锐|增强细节|sharpen|sharper|crisper/i.test(goal);
   const wantDenoise = /降噪|压噪|噪点|颗粒|干净|denoise|noise|clean/i.test(goal);
   const wantNatural = /自然|真实|克制|别太艳|不过饱和|别过饱和|natural|subtle/i.test(goal);
   const wantVivid = /鲜艳|艳丽|生动|vivid|colorful/i.test(goal);
+  const wantKeepBrightness = /(?:亮度|曝光|明暗)(?:保持|不变|不动|不要[改动变]|别[改动变]|不[改动变])|保持(?:着|原样)?(?:整体|当前|原有|原来的|原样)?(?:的)?(?:亮度|曝光|明暗)|(?:不要|别|不许|不)(?:要)?(?:改|动|变|调整)(?:整体|当前|原有)?(?:的)?(?:亮度|曝光|明暗)|keep(?:ing)? (?:the )?(?:overall |original |current )?(?:brightness|exposure)|same (?:overall )?(?:brightness|exposure)|(?:without|no) changing (?:the )?(?:brightness|exposure)|don[’']t change (?:the )?(?:brightness|exposure)/i.test(goal);
+  // A request for nothing but a correct colour cast is answered with nothing but white balance:
+  // exposure, contrast, sharpness and noise reduction stay as they are. A request for overall
+  // improvement, or one that names another correction, still runs the whole diagnosis.
+  const wantsGeneralImprovement = /画质|观感|综合|全面|优化|润色|增强|改善|调一下|调优|自动调参|自动诊断|auto|enhance|improve|optimize/i.test(goal);
+  const wantsOtherThanWb = wantsGeneralImprovement || wantDehaze || wantSharp || wantDenoise || wantLiftDarks || wantProtectHighlights || wantVivid;
+  const wbUntouched = /(?:白平衡|偏色|色温|色调)[^，。；,.]{0,6}(?:不动|别动|不要动|不变|保持)/.test(goal);
+  const wbOnlyWording = /(?:只|仅)(?:做|动|调|改|校正|修|修一下)?\s*(?:白平衡|色温|色调|偏色)|(?:其他|其余|别的)(?:的)?(?:参数|项)?(?:都|全|先)?(?:不动|别动|不要动|不要改|不变|保持|不要调(?:整)?|不调(?:整)?|别调(?:整)?|尽量少动)/.test(goal);
 
   // 1. Diagnose Backlight / High Dynamic Range vs Global Underexposure
   const isBacklit = (before.darkPct >= 10 && (before.clipPct >= 1.5 || before.p95Luma >= 232)) ||
@@ -728,13 +835,20 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
   }
 
   // 3. Diagnose White Balance Color Cast (Warm / Cool) in linear ratio domain
+  // A region declared neutral is the reference: white balance is solved from it instead of guessed.
+  const anchored = neutral ? solveNeutralWb(neutral) : null;
+  if (anchored) {
+    p.wbShift = anchored.wbShift;
+    p.wbTint = anchored.wbTint;
+    defects.push(`以指定中性区为白平衡基准（色温 ${formatSigned(anchored.wbShift)}、色调 ${formatSigned(anchored.wbTint)}）${anchored.clamped ? '，超出可调范围，已取边界值' : ''}`);
+  }
   const [wbR, wbG, wbB] = before.wbSampleMeans;
   const rbDiff = wbR - wbB;
   const rgRatio = wbR / Math.max(12, wbG);
   const bgRatio = wbB / Math.max(12, wbG);
   const strongWarm = rbDiff > 22 && rgRatio > 1.05 && bgRatio < 0.95;
   const strongCool = rbDiff < -22 && bgRatio > 1.05 && rgRatio < 0.95;
-  if (strongWarm || (wantNeutralWb && rbDiff > 10)) {
+  if (!anchored && (strongWarm || (wantNeutralWb && rbDiff > 10))) {
     defects.push(`暖黄白平衡偏色（R-B=${rbDiff.toFixed(1)}）`);
     // Linear ratio ≈ (wbR/wbB)^2.2; wbShift linear span is 2^(2.06 * wbRatio)
     const linLog2 = 2.2 * Math.log2(Math.max(1.02, wbR / Math.max(12, wbB)));
@@ -744,45 +858,59 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
       p.contrast = Math.max(p.contrast, 1.05);
       p.saturation = wantNatural ? 1.02 : 1.08;
     }
-  } else if (strongCool || (wantNeutralWb && rbDiff < -10)) {
+  } else if (!anchored && (strongCool || (wantNeutralWb && rbDiff < -10))) {
     defects.push(`偏冷蓝白平衡偏色（R-B=${rbDiff.toFixed(1)}）`);
     const linLog2 = 2.2 * Math.log2(Math.max(1.02, wbB / Math.max(12, wbR)));
     p.wbShift = clamp(Math.round((linLog2 / 2.06) * 50), 10, 46);
   }
+  const onlyWhiteBalance = !wbUntouched && !wantsOtherThanWb && (wbOnlyWording || wantNeutralWb);
+  if (onlyWhiteBalance) {
+    for (const key of ISP_PARAM_KEYS) if (key !== 'wbShift' && key !== 'wbTint') p[key] = DEFAULT_ISP_PARAMS[key];
+    defects.length = 0;
+    defects.push(`只校正白平衡（色温 ${formatSigned(p.wbShift)}、色调 ${formatSigned(p.wbTint)}）：目标只要求校正偏色，曝光、对比度、锐度与降噪保持原样`);
+  }
 
   // 4. Diagnose Soft Detail / Low Sharpness & High Noise
-  if (before.edgeSharpness < 6.0 && !isOverexposed) {
+  if (!onlyWhiteBalance && before.edgeSharpness < 6.0 && !isOverexposed) {
     defects.push(`细节偏软（边缘锐度 ${before.edgeSharpness}）`);
     p.sharpness = Math.max(p.sharpness, wantSharp ? 1.05 : 0.65);
     p.contrast = Math.max(p.contrast, 1.12);
     p.saturation = Math.max(p.saturation, wantNatural ? 1.08 : 1.20);
-  } else if (wantSharp) {
+  } else if (!onlyWhiteBalance && wantSharp) {
     defects.push('强化局部边缘清晰度（抑制过锐白边）');
     p.sharpness = Math.max(p.sharpness, 0.95);
     p.contrast = Math.max(p.contrast, 1.12);
   }
-  if (before.noiseEstimate > NOISE_VISIBLE_THRESHOLD || wantDenoise) {
+  if (!onlyWhiteBalance && (before.noiseEstimate > NOISE_VISIBLE_THRESHOLD || wantDenoise)) {
     if (before.noiseEstimate > NOISE_VISIBLE_THRESHOLD) defects.push(`暗部/平滑区噪点偏高（${before.noiseEstimate}）`);
     p.denoise = Math.max(p.denoise, wantDenoise ? 0.45 : 0.30);
   }
 
   // 5. Apply Natural-Language Goal Modifiers
-  if (wantProtectHighlights) {
-    p.highlights = Math.min(p.highlights, -60);
-    if (p.exposureEv > 0.70) p.exposureEv = 0.70;
-  }
-  if (wantLiftDarks && !isUnderexposed && !isBacklit) {
-    p.shadows = Math.max(p.shadows, 42);
-    p.exposureEv = Math.max(p.exposureEv, 0.35);
-    p.gamma = Math.min(p.gamma, 0.85);
-  }
-  if (wantVivid) p.saturation = Math.max(p.saturation, 1.30);
-  if (wantNatural && p.saturation > 1.15) p.saturation = 1.12;
-  if (!defects.length) {
-    defects.push('基础曝光均衡，执行轻度通透与细节微润');
-    p.contrast = Math.max(p.contrast, 1.08);
-    p.saturation = Math.max(p.saturation, 1.08);
-    p.sharpness = Math.max(p.sharpness, 0.35);
+  if (!onlyWhiteBalance) {
+    if (wantProtectHighlights) {
+      p.highlights = Math.min(p.highlights, -60);
+      if (p.exposureEv > 0.70) p.exposureEv = 0.70;
+    }
+    if (wantLiftDarks && !isUnderexposed && !isBacklit) {
+      p.shadows = Math.max(p.shadows, 42);
+      p.exposureEv = Math.max(p.exposureEv, 0.35);
+      p.gamma = Math.min(p.gamma, 0.85);
+    }
+    if (wantVivid) p.saturation = Math.max(p.saturation, 1.30);
+    // A neutral reference means accurate colour is the goal: boosting saturation would scale the
+    // very chroma the reference was used to remove, unless the goal asks for vivid colour.
+    if (anchored && !wantVivid && p.saturation > 1) {
+      p.saturation = 1;
+      defects.push('以中性区为准时不提高饱和度（提高会把已校正的偏色重新放大）');
+    }
+    if (wantNatural && p.saturation > 1.15) p.saturation = 1.12;
+    if (!defects.length) {
+      defects.push('基础曝光均衡，执行轻度通透与细节微润');
+      p.contrast = Math.max(p.contrast, 1.08);
+      p.saturation = Math.max(p.saturation, 1.08);
+      p.sharpness = Math.max(p.sharpness, 0.35);
+    }
   }
 
   const pass1Params = normalizeIspParams(p);
@@ -803,7 +931,7 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
   }
 
   // Guard 2: White balance overshoot damping
-  if (Math.abs(pass1Params.wbShift) >= 8) {
+  if (!anchored && Math.abs(pass1Params.wbShift) >= 8) {
     const flippedSign = (before.wbCastIndex > 10 && pass1Stats.wbCastIndex < -12) ||
       (before.wbCastIndex < -10 && pass1Stats.wbCastIndex > 12);
     if (flippedSign) {
@@ -818,7 +946,7 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
   }
 
   // Guard 3: Residual shadow darkness when highlight headroom remains
-  if ((isUnderexposed || wantLiftDarks) && pass1Stats.meanLuma < 100 && pass1Stats.clipPct <= before.clipPct + 0.5) {
+  if (!onlyWhiteBalance && (isUnderexposed || wantLiftDarks) && pass1Stats.meanLuma < 100 && pass1Stats.clipPct <= before.clipPct + 0.5) {
     p2.shadows = clamp(p2.shadows + 18, -100, 90);
     p2.exposureEv = clamp(p2.exposureEv + 0.15, -2, 1.5);
     refinements.push(`二轮暗部补亮：首轮均亮 ${pass1Stats.meanLuma} 仍有高光余量，继续抬升阴影与曝光`);
@@ -845,8 +973,37 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
     return { params: normalized, outputBytes, afterStats: analyzeIspImage(outputBytes, width, height, stride) };
   };
   const refined = normalizeIspParams(p2);
+
+  // Guard 5: A goal that asks to keep the exposure pins the overall brightness to the source,
+  // whatever the other corrections did to it.
+  let refinedRender = null;
+  if (wantKeepBrightness) {
+    const [evLo, evHi] = ISP_PARAM_BOUNDS.exposureEv;
+    const target = before.meanLuma;
+    let ev = refined.exposureEv;
+    const startLuma = render(refined).afterStats.meanLuma;
+    let luma = startLuma;
+    // The tone curve makes the response nonlinear, so each step is re-aimed with the slope measured on the previous one.
+    let slope = luma * 0.3;
+    for (let attempt = 0; attempt < 3 && luma > 1 && Math.abs(luma - target) > 1.5; attempt++) {
+      const next = clamp(Math.round((ev + (target - luma) / (slope > 4 ? slope : luma * 0.3)) * 20) / 20, evLo, evHi);
+      if (next === ev) break;
+      const previous = { ev, luma };
+      ev = next;
+      luma = render({ ...refined, exposureEv: ev }).afterStats.meanLuma;
+      if (Math.abs(luma - previous.luma) > 0.2) slope = (luma - previous.luma) / (ev - previous.ev);
+    }
+    if (ev !== refined.exposureEv) {
+      refinements.push(`亮度锁定：目标要求亮度保持不变，曝光校正为 ${ev > 0 ? '+' : ''}${ev.toFixed(2)} EV，整幅均亮 ${startLuma} → ${luma}（调前 ${target}）`);
+      refined.exposureEv = ev;
+      refinedRender = render(refined);
+    } else {
+      // The request to hold the brightness is answered either way: here nothing had to be compensated.
+      refinements.push(`亮度保持不变：校正后整幅均亮 ${luma}（调前 ${target}），不需要补偿曝光`);
+    }
+  }
   const changedInPass2 = ISP_PARAM_KEYS.some(key => refined[key] !== pass1Params[key]);
-  let result = changedInPass2 ? render(refined) : {
+  let result = changedInPass2 ? (refinedRender ?? render(refined)) : {
     params: pass1Params, outputBytes: pass1Rgb, afterStats: pass1Stats,
   };
   let iterations = changedInPass2 ? 2 : 1;
@@ -889,6 +1046,7 @@ export function solveAutoIsp(srcBytes, width, height, goalText = '', stride = 3)
   if (wantDenoise) checks.push({ goal: 'reduce_noise', met: after.noiseEstimate < before.noiseEstimate || (!noiseVisible && after.noiseEstimate <= NOISE_VISIBLE_THRESHOLD) });
   if (wantNeutralWb) checks.push({ goal: 'reduce_color_cast', met: Math.abs(after.wbCastIndex) < Math.abs(before.wbCastIndex) });
   if (wantSharp) checks.push({ goal: 'improve_edge_detail', met: after.edgeSharpness > before.edgeSharpness });
+  if (wantKeepBrightness) checks.push({ goal: 'keep_brightness', met: Math.abs(after.meanLuma - before.meanLuma) <= 2 });
   const tradeoffs = [];
   if (after.clipPct > before.clipPct) tradeoffs.push('increased_highlight_clipping');
   if (after.darkPct > before.darkPct) tradeoffs.push('increased_crushed_shadows');
@@ -947,7 +1105,7 @@ export function buildIspDiagnosisNotes(before, after, params, autoMeta = null) {
     notes.push(`降噪无可见变化：原图平滑区噪点估计 ${before.noiseEstimate} 已低于可见阈值 ${NOISE_VISIBLE_THRESHOLD}。`);
   }
   if (!notes.length) {
-    notes.push(`线性域 10 参数已更新（${formatIspParamSummary(params)}），均亮 ${before.meanLuma} → ${after.meanLuma}，动态范围 ${before.dynamicRange} → ${after.dynamicRange}。`);
+    notes.push(`线性域 11 参数已更新（${formatIspParamSummary(params)}），均亮 ${before.meanLuma} → ${after.meanLuma}，动态范围 ${before.dynamicRange} → ${after.dynamicRange}。`);
   }
   return notes;
 }
